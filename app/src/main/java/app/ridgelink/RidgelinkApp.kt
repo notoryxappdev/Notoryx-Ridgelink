@@ -16,9 +16,12 @@ class RidgelinkApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        Configuration.getInstance().userAgentValue = packageName
-        Configuration.getInstance().osmdroidBasePath = filesDir
-        Configuration.getInstance().osmdroidTileCache = cacheDir.resolve("osmdroid")
+        val osm = Configuration.getInstance()
+        osm.userAgentValue = "Ridgelink/0.1.0 (+https://github.com/notoryxappdev/Notoryx-Ridgelink)"
+        osm.osmdroidBasePath = filesDir
+        osm.osmdroidTileCache = cacheDir.resolve("osmdroid")
+        // Honour tile cache headers; keep a local cache so repeat views do not refetch.
+        osm.expirationExtendedDuration = 7L * 24 * 60 * 60 * 1000
         database = RidgelinkDatabase.create(this)
         radio = RadioController(this, database, appScope)
     }

@@ -27,7 +27,7 @@ class BleScanner(private val context: Context) {
 
     private val callback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            val name = result.scanRecord?.deviceName ?: result.device.name ?: "Meshtastic radio"
+            val name = result.scanRecord?.deviceName ?: result.device.name ?: "Meshtastic® radio"
             val device = RadioDevice(
                 address = result.device.address,
                 name = name,

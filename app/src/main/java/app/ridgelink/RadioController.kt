@@ -59,7 +59,7 @@ class RadioController(
     private var userDisconnect = false
 
     fun startScan() {
-        _status.value = _status.value.copy(phase = ConnectionPhase.SCANNING, message = "Scanning for Meshtastic radios")
+        _status.value = _status.value.copy(phase = ConnectionPhase.SCANNING, message = "Scanning for Meshtastic® radios")
         scanner.start()
     }
 

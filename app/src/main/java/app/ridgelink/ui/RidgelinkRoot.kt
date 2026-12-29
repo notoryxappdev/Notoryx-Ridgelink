@@ -40,7 +40,8 @@ fun RidgelinkRoot(
     )
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route ?: "chats"
-    val hideBar = current.startsWith("chat/") || current.startsWith("node/")
+    val hideBar = current.startsWith("chat/") || current.startsWith("node/") ||
+        current == "about" || current == "licenses"
 
     Scaffold(
         bottomBar = {
@@ -105,7 +106,17 @@ fun RidgelinkRoot(
                     viewModel = viewModel,
                     permissionsGranted = permissionsGranted,
                     onRequestPermissions = onRequestPermissions,
+                    onOpenAbout = { nav.navigate("about") },
                 )
+            }
+            composable("about") {
+                AboutScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpenLicenses = { nav.navigate("licenses") },
+                )
+            }
+            composable("licenses") {
+                LicensesScreen(onBack = { nav.popBackStack() })
             }
         }
     }

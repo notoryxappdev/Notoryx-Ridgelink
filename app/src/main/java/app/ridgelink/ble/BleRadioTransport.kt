@@ -77,14 +77,14 @@ class BleRadioTransport(
             }
             val service = gatt.getService(UUID.fromString(MeshUuids.SERVICE))
             if (service == null) {
-                connectWait?.completeExceptionally(IllegalStateException("Meshtastic service missing"))
+                connectWait?.completeExceptionally(IllegalStateException("Meshtastic® service missing"))
                 return
             }
             toRadio = service.getCharacteristic(UUID.fromString(MeshUuids.TORADIO))
             fromRadio = service.getCharacteristic(UUID.fromString(MeshUuids.FROMRADIO))
             fromNum = service.getCharacteristic(UUID.fromString(MeshUuids.FROMNUM))
             if (toRadio == null || fromRadio == null || fromNum == null) {
-                connectWait?.completeExceptionally(IllegalStateException("Meshtastic characteristics missing"))
+                connectWait?.completeExceptionally(IllegalStateException("Meshtastic® characteristics missing"))
                 return
             }
             enableFromNumNotifications(gatt)

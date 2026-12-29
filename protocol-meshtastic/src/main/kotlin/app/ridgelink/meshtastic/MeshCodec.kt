@@ -9,7 +9,7 @@ import org.meshtastic.proto.Portnums
 import org.meshtastic.proto.TelemetryProtos
 
 /**
- * Encode and decode Meshtastic PhoneAPI envelopes and common payloads.
+ * Encode and decode Meshtastic® PhoneAPI envelopes and common payloads.
  * Uses the public meshtastic/protobufs definitions.
  */
 object MeshCodec {

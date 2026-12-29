@@ -1,0 +1,95 @@
+Ridgelink third-party notices
+=============================
+
+Ridgelink application code is licensed under the GNU General Public License
+v3.0 or later. See LICENSE.
+
+This file lists third-party software, protocol definitions, and map data that
+Ridgelink uses or is prepared to use. License texts named below are the
+upstream licenses. Where a component is GPL-3.0, Ridgelink stays GPL-3.0.
+
+Meshtastic® protobuf definitions
+--------------------------------
+Project: https://github.com/meshtastic/protobufs
+Location in this repository: protocol-meshtastic/src/main/proto/
+License: GNU General Public License v3.0
+Notes: Vendored public .proto files used to speak the Meshtastic® PhoneAPI.
+Ridgelink does not include Meshtastic firmware.
+
+Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software
+components are released under various licenses, see GitHub for details. No
+warranty is provided - use at your own risk.
+
+This project is not affiliated with or endorsed by the Meshtastic project.
+
+Google Protocol Buffers
+-----------------------
+Project: https://github.com/protocolbuffers/protobuf
+Artifacts: protobuf-javalite, protobuf-kotlin-lite, protoc (build)
+License: BSD 3-Clause
+Copyright: Copyright 2008 Google Inc.
+
+osmdroid
+--------
+Project: https://github.com/osmdroid/osmdroid
+Artifact: org.osmdroid:osmdroid-android:6.1.20
+License: Apache License 2.0
+Notes: Used to display a slippy map. osmdroid is archived upstream.
+
+OpenStreetMap map data and tiles
+-------------------------------
+Data: © OpenStreetMap contributors
+Data license: Open Database License (ODbL)
+https://www.openstreetmap.org/copyright
+Tiles: https://tile.openstreetmap.org/{z}/{x}/{y}.png
+Tile usage policy: https://operations.osmfoundation.org/policies/tiles/
+Notes: Ridgelink shows "© OpenStreetMap contributors" on the map, sends a
+Ridgelink User-Agent, caches tiles, and does not offer bulk or offline tile
+download. The public OSM tile service is best-effort and is not a production
+SLA. A widely distributed build should use a dedicated tile provider or
+self-hosted tiles.
+
+AndroidX, Jetpack Compose, Room, Navigation, Lifecycle, Activity, Core
+--------------------------------------------------------------------
+Project: https://developer.android.com/jetpack
+License: Apache License 2.0
+Copyright: The Android Open Source Project
+
+Kotlin and kotlinx.coroutines
+-----------------------------
+Projects: https://github.com/JetBrains/kotlin
+          https://github.com/Kotlin/kotlinx.coroutines
+License: Apache License 2.0
+Copyright: JetBrains s.r.o. and Kotlin contributors
+
+usb-serial-for-android
+----------------------
+Project: https://github.com/mik3y/usb-serial-for-android
+License: MIT
+Copyright: Copyright (c) 2011-2013 Google Inc.
+           Copyright (c) 2013 Mike Wakerly
+Status: Not bundled in the v0.1.0 preview. Listed here because the USB serial
+transport is planned to use this library. Versions 3.0.0 and later are MIT.
+
+MeshCore
+--------
+Project: https://github.com/meshcore-dev/MeshCore
+License: MIT
+Copyright: Copyright (c) 2025 Scott Powell / rippleradios.com
+Status: Not bundled in the v0.1.0 preview. Ridgelink does not vendor MeshCore
+firmware. A later companion-protocol client would implement the public
+MeshCore companion protocol. MeshCore firmware itself remains MIT-licensed
+upstream.
+
+Highbridge
+----------
+Project: https://github.com/Kabifff/Highbridge
+Notes: Ridgelink was inspired by Highbridge features. No Highbridge source,
+assets, icons, or strings are included in this repository.
+
+Build tools
+-----------
+Android Gradle Plugin, Gradle, and the Paparazzi screenshot library are used
+to build and test Ridgelink. They are not packaged as application features.
+Their upstream licenses are Apache License 2.0 unless a component states
+otherwise.

@@ -1,7 +1,7 @@
 package app.ridgelink.core.model
 
 /**
- * Radio families Ridgelink can speak. Phase 1 implements Meshtastic only;
+ * Radio families Ridgelink can speak. Phase 1 implements Meshtastic® only;
  * later phases add MeshCore and Reticulum behind the same session surface.
  */
 enum class RadioProtocol {

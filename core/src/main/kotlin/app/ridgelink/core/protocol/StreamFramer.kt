@@ -1,7 +1,7 @@
 package app.ridgelink.core.protocol
 
 /**
- * Meshtastic stream framing used by USB serial and TCP (port 4403).
+ * Meshtastic® stream framing used by USB serial and TCP (port 4403).
  * BLE carries one protobuf per GATT operation and does not use this header.
  *
  * Frame: 0x94 0xC3 LEN_HI LEN_LO payload[0..512]

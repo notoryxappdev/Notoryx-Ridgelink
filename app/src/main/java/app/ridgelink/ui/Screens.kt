@@ -2,7 +2,11 @@ package app.ridgelink.ui
 
 import android.view.ViewGroup
 import androidx.compose.foundation.clickable
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
@@ -57,6 +61,7 @@ import org.meshtastic.proto.ConfigProtos
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.views.overlay.Marker
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -305,6 +310,7 @@ fun MapScreen(viewModel: MeshViewModel) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelLarge,
         )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = {
@@ -312,6 +318,7 @@ fun MapScreen(viewModel: MeshViewModel) {
                     setTileSource(TileSourceFactory.MAPNIK)
                     setMultiTouchControls(true)
                     controller.setZoom(12.0)
+                    overlays.add(CopyrightOverlay(context))
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -334,9 +341,27 @@ fun MapScreen(viewModel: MeshViewModel) {
                 positioned.firstOrNull()?.position?.let {
                     map.controller.setCenter(GeoPoint(it.latitude, it.longitude))
                 }
+                if (map.overlays.none { it is CopyrightOverlay }) {
+                    map.overlays.add(CopyrightOverlay(context))
+                }
                 map.invalidate()
             },
         )
+        Text(
+            "© OpenStreetMap contributors",
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(8.dp)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                .clickable {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright")),
+                    )
+                }
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+        )
+        }
         DisposableEffect(Unit) {
             onDispose { }
         }
@@ -349,6 +374,7 @@ fun RadioScreen(
     viewModel: MeshViewModel,
     permissionsGranted: Boolean,
     onRequestPermissions: () -> Unit,
+    onOpenAbout: () -> Unit,
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val devices by viewModel.devices.collectAsStateWithLifecycle()
@@ -369,10 +395,12 @@ fun RadioScreen(
     ) {
         Text("Radio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         ConnectionBanner(viewModel)
+        MeshtasticLinkText("Ridgelink connects to Meshtastic® radios.")
+        Text(MESHTASTIC_AFFILIATION_NOTICE, style = MaterialTheme.typography.bodySmall)
         if (!permissionsGranted) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Bluetooth permission is needed to find Meshtastic radios.")
+                    Text("Bluetooth permission is needed to find Meshtastic® radios.")
                     Button(onClick = onRequestPermissions) { Text("Grant permissions") }
                 }
             }
@@ -443,10 +471,11 @@ fun RadioScreen(
             }
         }
         Text(
-            "Ridgelink Phase 1 talks to Meshtastic radios over Bluetooth LE using the public PhoneAPI. Sample mesh lets you explore the screens without hardware.",
+            "Ridgelink Phase 1 talks to Meshtastic® radios over Bluetooth LE using the public PhoneAPI. Sample mesh lets you explore the screens without hardware.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        OutlinedButton(onClick = onOpenAbout) { Text("About and legal") }
     }
 }
 
