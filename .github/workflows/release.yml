@@ -126,8 +126,10 @@ jobs:
 
   macos:
     name: macOS package
-    # macos-latest ARM64 jobs were cancelled after 15 minutes without a runner.
-    runs-on: macos-15-intel
+    # Hosted Mac runners have been cancelling queued jobs after 15 minutes.
+    # Keep the rest of the release publishable if no Mac runner is acquired.
+    runs-on: macos-latest
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
@@ -172,6 +174,7 @@ jobs:
   publish:
     name: Publish pre-release
     needs: [android-linux, windows, macos]
+    if: always() && needs.android-linux.result == 'success' && needs.windows.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -187,17 +190,26 @@ jobs:
           test -f "dist/ridgelink-${VERSION}-linux.tar.gz"
           test -f "dist/ridgelink-${VERSION}-windows.msi"
           test -f "dist/ridgelink-${VERSION}-windows.exe"
-          test -f "dist/ridgelink-${VERSION}-macos.dmg"
+          files=(
+            "ridgelink-${VERSION}.apk"
+            "ridgelink-${VERSION}-linux.deb"
+            "ridgelink-${VERSION}-linux.tar.gz"
+            "ridgelink-${VERSION}-windows.msi"
+            "ridgelink-${VERSION}-windows.exe"
+          )
+          if [ -f "dist/ridgelink-${VERSION}-macos.dmg" ]; then
+            files+=("ridgelink-${VERSION}-macos.dmg")
+          else
+            echo "macOS DMG was not built because no hosted Mac runner was acquired."
+          fi
           (
             cd dist
-            sha256sum ridgelink-"${VERSION}".apk \
-              ridgelink-"${VERSION}"-linux.deb \
-              ridgelink-"${VERSION}"-linux.tar.gz \
-              ridgelink-"${VERSION}"-windows.msi \
-              ridgelink-"${VERSION}"-windows.exe \
-              ridgelink-"${VERSION}"-macos.dmg > SHA256SUMS
+            sha256sum "${files[@]}" > SHA256SUMS
           )
           sed "s/{{TAG}}/${GITHUB_REF_NAME}/g" .github/release-notes.md > notes.md
+          if [ ! -f "dist/ridgelink-${VERSION}-macos.dmg" ]; then
+            printf '\nThe macOS DMG is not in this preview because GitHub did not assign a hosted Mac runner.\n' >> notes.md
+          fi
       - name: Publish to the releases repository
         env:
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}

@@ -19,7 +19,7 @@ The `Release` workflow runs when a tag matching `v*` is pushed. It builds:
 - Windows `.msi` and `.exe` on `windows-latest`
 - macOS `.dmg` on `macos-latest`
 
-It then creates a pre-release on [Notoryx-Ridgelink-Releases](https://github.com/notoryxappdev/Notoryx-Ridgelink-Releases) with every artifact and a `SHA256SUMS` file. Release notes keep the Meshtastic® trademark statement and the non-affiliation statement.
+It then creates a pre-release on [Notoryx-Ridgelink-Releases](https://github.com/notoryxappdev/Notoryx-Ridgelink-Releases) with every artifact that was built and a `SHA256SUMS` file. If GitHub does not assign a hosted Mac runner, the other packages still publish and the notes say the DMG is missing. Release notes keep the Meshtastic® trademark statement and the non-affiliation statement.
 
 Publishing to the other repository needs a token. This repository does not contain a token.
 
