@@ -41,9 +41,8 @@ jobs:
       - name: Record preview APK signer fingerprint
         run: |
           bash .github/check-preview-apk-signer.sh app/build/outputs/apk/debug/app-debug.apk
-          bash .github/apk-signer-sha256.sh app/build/outputs/apk/debug/app-debug.apk > preview-signer-sha256.txt
           mkdir -p signer
-          cp preview-signer-sha256.txt signer/preview-signer-sha256.txt
+          bash .github/apk-signer-sha256.sh app/build/outputs/apk/debug/app-debug.apk | tee signer/preview-signer-sha256.txt
       - uses: actions/upload-artifact@v4
         with:
           name: preview-signer-android
