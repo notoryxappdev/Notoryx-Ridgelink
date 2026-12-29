@@ -64,7 +64,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
             MeshtasticLinkText("Compatible with Meshtastic® radios over Bluetooth LE.")
             Text(MESHTASTIC_TRADEMARK_NOTICE)
             Text(MESHTASTIC_AFFILIATION_NOTICE)
-            Text("Ridgelink is not affiliated with MeshCore or Highbridge. It was inspired by Highbridge features. No Highbridge code, assets, icons, or strings are included.")
+            Text("Ridgelink is not affiliated with MeshCore.")
             Text(
                 "Map data © OpenStreetMap contributors",
                 color = MaterialTheme.colorScheme.primary,

@@ -41,7 +41,3 @@ https://github.com/meshcore-dev/MeshCore
 License: MIT
 Copyright (c) 2025 Scott Powell / rippleradios.com
 Not bundled in the v0.1.0 preview. Ridgelink does not vendor MeshCore firmware.
-
-Highbridge
-https://github.com/Kabifff/Highbridge
-Ridgelink was inspired by Highbridge features. No Highbridge code, assets, icons, or strings are included.

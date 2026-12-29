@@ -81,12 +81,6 @@ firmware. A later companion-protocol client would implement the public
 MeshCore companion protocol. MeshCore firmware itself remains MIT-licensed
 upstream.
 
-Highbridge
-----------
-Project: https://github.com/Kabifff/Highbridge
-Notes: Ridgelink was inspired by Highbridge features. No Highbridge source,
-assets, icons, or strings are included in this repository.
-
 Build tools
 -----------
 Android Gradle Plugin, Gradle, and the Paparazzi screenshot library are used
