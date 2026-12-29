@@ -29,12 +29,34 @@ android {
         applicationId = "app.ridgelink"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.5.2"
+        versionCode = 8
+        versionName = "0.5.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
+        create("preview") {
+            // Public preview key for app.ridgelink.debug only. Not a release key.
+            val previewStore = System.getenv("PREVIEW_KEYSTORE")
+            val previewStorePass = System.getenv("PREVIEW_KEYSTORE_PASSWORD")
+            val previewAlias = System.getenv("PREVIEW_KEY_ALIAS")
+            val previewKeyPass = System.getenv("PREVIEW_KEY_PASSWORD")
+            if (!previewStore.isNullOrBlank() &&
+                !previewStorePass.isNullOrBlank() &&
+                !previewAlias.isNullOrBlank() &&
+                !previewKeyPass.isNullOrBlank()
+            ) {
+                storeFile = rootProject.file(previewStore)
+                storePassword = previewStorePass
+                keyAlias = previewAlias
+                keyPassword = previewKeyPass
+            } else {
+                storeFile = rootProject.file("preview/ridgelink-preview.keystore")
+                storePassword = "ridgelink-preview"
+                keyAlias = "ridgelink-preview"
+                keyPassword = "ridgelink-preview"
+            }
+        }
         create("release") {
             val storePath = signingValue("RIDGELINK_KEYSTORE", "storeFile")
             val storePass = signingValue("RIDGELINK_KEYSTORE_PASSWORD", "storePassword")
@@ -64,6 +86,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            signingConfig = signingConfigs.getByName("preview")
         }
     }
 

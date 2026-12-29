@@ -22,8 +22,98 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK 35
         run: bash .github/install-android-sdk.sh
+      - name: Prepare optional preview keystore
+        env:
+          PREVIEW_KEYSTORE_BASE64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
+          PREVIEW_KEYSTORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+          PREVIEW_KEY_ALIAS: ${{ secrets.PREVIEW_KEY_ALIAS }}
+          PREVIEW_KEY_PASSWORD: ${{ secrets.PREVIEW_KEY_PASSWORD }}
+        run: bash .github/prepare-preview-keystore.sh
       - name: Assemble debug APK and run unit tests
-        run: ./gradlew assembleDebug test --stacktrace
+        env:
+          PREVIEW_KEYSTORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+          PREVIEW_KEY_ALIAS: ${{ secrets.PREVIEW_KEY_ALIAS }}
+          PREVIEW_KEY_PASSWORD: ${{ secrets.PREVIEW_KEY_PASSWORD }}
+        run: |
+          # A fresh runner must not fall back to a newly generated Android debug key.
+          rm -f "$HOME/.android/debug.keystore"
+          ./gradlew assembleDebug test --stacktrace
+      - name: Record preview APK signer fingerprint
+        run: |
+          bash .github/check-preview-apk-signer.sh app/build/outputs/apk/debug/app-debug.apk
+          bash .github/apk-signer-sha256.sh app/build/outputs/apk/debug/app-debug.apk > preview-signer-sha256.txt
+          mkdir -p signer
+          cp preview-signer-sha256.txt signer/preview-signer-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-signer-android
+          path: signer/preview-signer-sha256.txt
+
+  android-signer-rebuild:
+    name: Preview APK signer rebuild
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - name: Install Android SDK 35
+        run: bash .github/install-android-sdk.sh
+      - name: Prepare optional preview keystore
+        env:
+          PREVIEW_KEYSTORE_BASE64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
+          PREVIEW_KEYSTORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+          PREVIEW_KEY_ALIAS: ${{ secrets.PREVIEW_KEY_ALIAS }}
+          PREVIEW_KEY_PASSWORD: ${{ secrets.PREVIEW_KEY_PASSWORD }}
+        run: bash .github/prepare-preview-keystore.sh
+      - name: Assemble a second debug APK
+        env:
+          PREVIEW_KEYSTORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+          PREVIEW_KEY_ALIAS: ${{ secrets.PREVIEW_KEY_ALIAS }}
+          PREVIEW_KEY_PASSWORD: ${{ secrets.PREVIEW_KEY_PASSWORD }}
+        run: |
+          rm -f "$HOME/.android/debug.keystore"
+          ./gradlew assembleDebug --stacktrace
+      - name: Record preview APK signer fingerprint
+        run: |
+          bash .github/check-preview-apk-signer.sh app/build/outputs/apk/debug/app-debug.apk
+          mkdir -p signer
+          bash .github/apk-signer-sha256.sh app/build/outputs/apk/debug/app-debug.apk > signer/preview-signer-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-signer-rebuild
+          path: signer/preview-signer-sha256.txt
+
+  android-signer-stable:
+    name: Preview APK signer is stable
+    needs: [android, android-signer-rebuild]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview-signer-android
+          path: first
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview-signer-rebuild
+          path: second
+      - name: Compare signer fingerprints from two builds
+        run: |
+          first="$(tr -d '[:space:]' < first/preview-signer-sha256.txt)"
+          second="$(tr -d '[:space:]' < second/preview-signer-sha256.txt)"
+          echo "First build signer SHA-256: $first"
+          echo "Second build signer SHA-256: $second"
+          test -n "$first"
+          test -n "$second"
+          if [ "$first" != "$second" ]; then
+            echo "Preview APK signer fingerprints differ across two builds." >&2
+            exit 1
+          fi
+          echo "Preview APK signer fingerprint is stable across two builds."
 
   desktop:
     name: Desktop tests

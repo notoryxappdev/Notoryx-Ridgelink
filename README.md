@@ -103,9 +103,9 @@ Desktop packages:
 
 The web client lives in `web/` as static files. It is not published. Hosting it later needs a static HTTPS host, because Web Serial and Web Bluetooth require a secure context, plus a Chromium browser. No backend or secrets are required.
 
-The debug build uses application id `app.ridgelink.debug`.
+The debug build uses application id `app.ridgelink.debug`. Debug and preview APKs sign with the public preview key in `preview/ridgelink-preview.keystore`. That key is only for the debug application id. Its certificate SHA-256 fingerprint is `29925193c27083a87d602ccce6975aa78635b36b974c9ad165340c46ccf7f2ce`.
 
-Release signing is optional. Copy `keystore.properties.example` to `keystore.properties` (gitignored) or set `RIDGELINK_KEYSTORE`, `RIDGELINK_KEYSTORE_PASSWORD`, `RIDGELINK_KEY_ALIAS`, and `RIDGELINK_KEY_PASSWORD`. Without those values, `assembleRelease` stays unsigned. Preview APKs published so far are debug-signed.
+Release signing is optional and separate. Copy `keystore.properties.example` to `keystore.properties` (gitignored) or set `RIDGELINK_KEYSTORE`, `RIDGELINK_KEYSTORE_PASSWORD`, `RIDGELINK_KEY_ALIAS`, and `RIDGELINK_KEY_PASSWORD`. Without those values, `assembleRelease` stays unsigned. Do not use the preview keystore for a release build.
 
 GitHub Actions run Android, desktop, and web tests on every push and pull request. A `v*` tag builds the APK, Linux, Windows, and macOS packages and can publish a pre-release to the releases repository. Publishing needs the `RELEASES_REPO_TOKEN` secret. See [docs/CI.md](docs/CI.md) for the secret name, the minimal fine-grained token permissions, and the optional signing secrets.
 
@@ -113,7 +113,7 @@ GitHub Actions run Android, desktop, and web tests on every push and pull reques
 
 Preview builds are published at [Notoryx-Ridgelink-Releases](https://github.com/notoryxappdev/Notoryx-Ridgelink-Releases/releases). Corresponding source is in [Notoryx-Ridgelink](https://github.com/notoryxappdev/Notoryx-Ridgelink).
 
-1. Download the latest preview APK, or install a local debug build with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+1. Download the latest preview APK, or install a local debug build with `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Updating from v0.5.2 or earlier needs a one-time uninstall first. Later preview APKs signed with the public preview key update in place.
 2. Allow installs from the file manager or browser if Android asks.
 3. Open **Ridgelink**.
 4. Grant Bluetooth and notification permissions.

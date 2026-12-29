@@ -39,14 +39,24 @@ jobs:
             echo "RIDGELINK_KEYSTORE=$RUNNER_TEMP/ridgelink-release.jks" >> "$GITHUB_ENV"
             echo "ANDROID_SIGNED=true" >> "$GITHUB_ENV"
           else
-            echo "Android signing secrets are not set. Building the debug-signed preview APK."
+            echo "Android release signing secrets are not set. Building the preview APK with the stable preview key."
             echo "ANDROID_SIGNED=false" >> "$GITHUB_ENV"
           fi
+      - name: Prepare optional preview keystore
+        env:
+          PREVIEW_KEYSTORE_BASE64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
+          PREVIEW_KEYSTORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+          PREVIEW_KEY_ALIAS: ${{ secrets.PREVIEW_KEY_ALIAS }}
+          PREVIEW_KEY_PASSWORD: ${{ secrets.PREVIEW_KEY_PASSWORD }}
+        run: bash .github/prepare-preview-keystore.sh
       - name: Build Android APK
         env:
           RIDGELINK_KEYSTORE_PASSWORD: ${{ secrets.RIDGELINK_KEYSTORE_PASSWORD }}
           RIDGELINK_KEY_ALIAS: ${{ secrets.RIDGELINK_KEY_ALIAS }}
           RIDGELINK_KEY_PASSWORD: ${{ secrets.RIDGELINK_KEY_PASSWORD }}
+          PREVIEW_KEYSTORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+          PREVIEW_KEY_ALIAS: ${{ secrets.PREVIEW_KEY_ALIAS }}
+          PREVIEW_KEY_PASSWORD: ${{ secrets.PREVIEW_KEY_PASSWORD }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           mkdir -p dist
@@ -54,10 +64,13 @@ jobs:
             ./gradlew assembleRelease --stacktrace
             APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
           else
+            rm -f "$HOME/.android/debug.keystore"
             ./gradlew assembleDebug --stacktrace
             APK="app/build/outputs/apk/debug/app-debug.apk"
+            bash .github/check-preview-apk-signer.sh "$APK"
           fi
           test -f "$APK"
+          echo "APK signer SHA-256: $(bash .github/apk-signer-sha256.sh "$APK")"
           cp "$APK" "dist/ridgelink-${VERSION}.apk"
       - name: Build Linux packages
         run: |

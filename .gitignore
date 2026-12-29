@@ -5,6 +5,7 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+!preview/ridgelink-preview.keystore
 *.iml
 .idea/
 captures/

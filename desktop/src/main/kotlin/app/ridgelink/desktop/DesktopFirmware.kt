@@ -16,7 +16,7 @@ import java.security.MessageDigest
 const val DESKTOP_FLASH_WARNING =
     "Firmware flashing can permanently disable the radio if power is lost, the wrong board image is used, or the cable is unplugged. Ridgelink downloads images only from official meshtastic/firmware GitHub releases and does not redistribute firmware. Continue only if you accept that risk."
 
-const val DESKTOP_USER_AGENT = "Ridgelink/0.5.2 (+https://github.com/notoryxappdev/Notoryx-Ridgelink)"
+const val DESKTOP_USER_AGENT = "Ridgelink/0.5.3 (+https://github.com/notoryxappdev/Notoryx-Ridgelink)"
 
 data class DesktopFirmwareState(
     val board: BoardTarget? = null,

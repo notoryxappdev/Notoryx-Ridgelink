@@ -1,8 +1,12 @@
 Ridgelink {{TAG}} preview
 
-Preview builds for Android and desktop. The Android APK is debug-signed unless the Android keystore secrets are set. Desktop packages are unsigned unless the matching certificate secrets are set.
+Preview builds for Android and desktop. The Android APK is signed with the public preview key for `app.ridgelink.debug` unless the Android release keystore secrets are set. Desktop packages are unsigned unless the matching certificate secrets are set.
 
-This preview redesigns the map. Android uses MapLibre Native with an OpenFreeMap dark style, a light style that follows the system theme, and OpenStreetMap raster tiles if the vector style cannot load. Nodes are small markers by type and network, clustered with counts, labeled at higher zoom, and opened in a sheet with message, traceroute, and center. Map controls cover location, fit, filters, and wardrive coverage. The connection status is a compact chip that stays on one line. The desktop map uses the same markers, clustering, and filters.
+Preview APK signer certificate SHA-256: `29925193c27083a87d602ccce6975aa78635b36b974c9ad165340c46ccf7f2ce`
+
+Updating from v0.5.2 or earlier needs a one-time uninstall of Ridgelink, because those previews were signed with a different debug certificate on each build. Uninstalling removes local app data. Later versions signed with this preview key update in place.
+
+This preview keeps the map redesign from v0.5.2 and fixes preview update signing so later APKs can install over this one.
 
 Corresponding source: https://github.com/notoryxappdev/Notoryx-Ridgelink/tree/{{TAG}}
 

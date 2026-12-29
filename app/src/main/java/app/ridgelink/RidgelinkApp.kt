@@ -49,6 +49,6 @@ class RidgelinkApp : Application() {
     }
 
     companion object {
-        const val MAP_USER_AGENT = "Ridgelink/0.5.2 (+https://github.com/notoryxappdev/Notoryx-Ridgelink)"
+        const val MAP_USER_AGENT = "Ridgelink/0.5.3 (+https://github.com/notoryxappdev/Notoryx-Ridgelink)"
     }
 }
