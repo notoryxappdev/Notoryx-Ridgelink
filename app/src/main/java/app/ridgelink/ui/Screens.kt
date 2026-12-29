@@ -100,7 +100,6 @@ fun ChatsScreen(viewModel: MeshViewModel, onOpen: (String) -> Unit, onNeedRadio:
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val nodes by viewModel.nodes.collectAsStateWithLifecycle()
     val unread by viewModel.unreadCounts.collectAsStateWithLifecycle()
-    val protocol by viewModel.activeProtocol.collectAsStateWithLifecycle()
     val directs = messages.filter { it.conversation.kind == ConversationKind.DIRECT }
         .map { it.conversation.key }
         .distinct()
@@ -113,12 +112,13 @@ fun ChatsScreen(viewModel: MeshViewModel, onOpen: (String) -> Unit, onNeedRadio:
         }
         LazyColumn(Modifier.fillMaxSize()) {
             item { SectionLabel("Channels") }
-            items(channels.filter { it.role != ChannelRole.DISABLED }) { channel ->
-                val key = if (protocol == app.ridgelink.core.model.RadioProtocol.MESHCORE) "mc:ch:${channel.index}" else "ch:${channel.index}"
+            items(channels.filter { it.role != ChannelRole.DISABLED }, key = { "${it.protocol}:${it.index}" }) { channel ->
+                val key = if (channel.protocol == app.ridgelink.core.model.RadioProtocol.MESHCORE) "mc:ch:${channel.index}" else "ch:${channel.index}"
                 val last = messages.lastOrNull { it.conversation.key == key }
                 val count = unread[key] ?: 0
+                val family = if (channel.protocol == app.ridgelink.core.model.RadioProtocol.MESHCORE) "MeshCore" else "Meshtastic®"
                 ChatRow(
-                    title = channel.displayName + if (count > 0) " · $count unread" else "",
+                    title = "$family · ${channel.displayName}" + if (count > 0) " · $count unread" else "",
                     subtitle = last?.text ?: "No messages yet",
                     meta = last?.let { formatTime(it.timestampEpochMs) } ?: channel.role.name.lowercase(),
                     onClick = { onOpen(key.replace(':', '_')) },
@@ -217,9 +217,13 @@ fun ConversationScreen(viewModel: MeshViewModel, conversationKey: String, onBack
                     onClick = {
                         val text = draft.trim()
                         if (text.isEmpty()) return@IconButton
-                        if (key.startsWith("ch:") || key.startsWith("mc:ch:")) {
-                            viewModel.sendChannel(key.substringAfterLast(':').toInt(), text)
-                        } else if (key.startsWith("dm:") || key.startsWith("mc:dm:")) {
+                        if (key.startsWith("mc:ch:")) {
+                            viewModel.sendChannel(key.substringAfterLast(':').toInt(), text, app.ridgelink.core.model.RadioProtocol.MESHCORE)
+                        } else if (key.startsWith("ch:")) {
+                            viewModel.sendChannel(key.substringAfterLast(':').toInt(), text, app.ridgelink.core.model.RadioProtocol.MESHTASTIC)
+                        } else if (key.startsWith("mc:dm:")) {
+                            viewModel.sendDirect(key.substringAfterLast(':').toLong(), text, meshCore = true)
+                        } else if (key.startsWith("dm:")) {
                             viewModel.sendDirect(key.substringAfterLast(':').toLong(), text)
                         }
                         draft = ""
@@ -395,13 +399,18 @@ fun RadioScreen(
     permissionsGranted: Boolean,
     onRequestPermissions: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenBridge: () -> Unit = {},
+    onOpenFirmware: () -> Unit = {},
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val devices by viewModel.devices.collectAsStateWithLifecycle()
     val scanning by viewModel.scanning.collectAsStateWithLifecycle()
     val config by viewModel.config.collectAsStateWithLifecycle()
     val usbDevices by viewModel.usbDevices.collectAsStateWithLifecycle()
-    val protocol by viewModel.activeProtocol.collectAsStateWithLifecycle()
+    val channels by viewModel.channels.collectAsStateWithLifecycle()
+    val meshtasticStatus by viewModel.meshtasticStatus.collectAsStateWithLifecycle()
+    val meshCoreStatus by viewModel.meshCoreStatus.collectAsStateWithLifecycle()
+    val bridge by viewModel.bridgeStatus.collectAsStateWithLifecycle()
     var longName by remember(config.ownerLongName) { mutableStateOf(config.ownerLongName) }
     var shortName by remember(config.ownerShortName) { mutableStateOf(config.ownerShortName) }
     var region by remember(config.regionCode) { mutableStateOf(config.regionCode) }
@@ -447,6 +456,7 @@ fun RadioScreen(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { viewModel.connectSampleMeshCore() }) { Text("Sample MeshCore") }
+            OutlinedButton(onClick = { viewModel.connectBothSamples() }) { Text("Both samples") }
             OutlinedButton(onClick = { viewModel.refreshUsb() }) { Text("Refresh USB") }
             if (status.phase == ConnectionPhase.CONNECTED || status.phase == ConnectionPhase.RECONNECTING) {
                 OutlinedButton(onClick = { viewModel.disconnect() }) { Text("Disconnect") }
@@ -484,16 +494,26 @@ fun RadioScreen(
                 }
             }
         }
-        if (status.phase == ConnectionPhase.CONNECTED && protocol == app.ridgelink.core.model.RadioProtocol.MESHCORE) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Channel bridge", fontWeight = FontWeight.SemiBold)
+                Text(if (bridge.bothConnected) "Both radios connected" else "Connect Meshtastic® and MeshCore to bridge")
+                Text(if (bridge.enabled) "Relay active · ${bridge.pairs.size} pairs" else "Relay idle · ${bridge.pairs.size} pairs")
+                Text(bridge.lastEvent, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onOpenBridge) { Text("Open bridge") }
+                OutlinedButton(onClick = onOpenFirmware) { Text("Firmware update") }
+            }
+        }
+        if (meshCoreStatus.phase == ConnectionPhase.CONNECTED) {
             Text("MeshCore", style = MaterialTheme.typography.titleMedium)
             Text(config.ownerLongName.ifBlank { "Companion radio" })
             Button(onClick = { viewModel.sendSelfAdvert() }) { Text("Send advert") }
             Text("Channels", style = MaterialTheme.typography.titleMedium)
-            config.channels.forEach { channel ->
+            channels.filter { it.protocol == app.ridgelink.core.model.RadioProtocol.MESHCORE }.forEach { channel ->
                 ChannelEditor(channel) { viewModel.saveChannel(it) }
             }
         }
-        if (status.phase == ConnectionPhase.CONNECTED && protocol == app.ridgelink.core.model.RadioProtocol.MESHTASTIC) {
+        if (meshtasticStatus.phase == ConnectionPhase.CONNECTED) {
             Text("Owner", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(longName, { longName = it }, label = { Text("Long name") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(shortName, { shortName = it.take(4) }, label = { Text("Short name") }, modifier = Modifier.fillMaxWidth())

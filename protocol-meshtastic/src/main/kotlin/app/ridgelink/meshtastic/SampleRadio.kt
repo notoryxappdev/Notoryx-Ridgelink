@@ -62,6 +62,10 @@ class SampleRadio(
         _state.value = TransportState.IDLE
     }
 
+    suspend fun injectChannelText(text: String, from: Int = 0xA11CE001.toInt(), channel: Int = 0) {
+        emitIncomingText(from, MeshCodec.BROADCAST, channel, text, (System.currentTimeMillis() and 0x7FFF_FFFF).toInt())
+    }
+
     override suspend fun write(payload: ByteArray) {
         val toRadio = MeshCodec.decodeToRadio(payload)
         when {
@@ -184,6 +188,22 @@ class SampleRadio(
             admin.hasGetConfigRequest() -> emitConfigResponse(admin.getConfigRequest, packet.id)
             admin.hasGetModuleConfigRequest() -> emitModuleResponse(admin.getModuleConfigRequest, packet.id)
             admin.hasSetChannel() -> Unit
+            admin.hasOtaRequest() -> {
+                emit(
+                    fromRadio {
+                        this.packet = MeshProtos.MeshPacket.newBuilder()
+                            .setFrom(myNodeNum)
+                            .setTo(myNodeNum)
+                            .setDecoded(
+                                MeshProtos.Data.newBuilder()
+                                    .setPortnum(Portnums.PortNum.ADMIN_APP)
+                                    .setPayload(ByteString.EMPTY)
+                                    .build(),
+                            )
+                            .build()
+                    },
+                )
+            }
         }
     }
 

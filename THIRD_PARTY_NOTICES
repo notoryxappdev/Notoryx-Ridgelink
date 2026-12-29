@@ -14,7 +14,9 @@ Project: https://github.com/meshtastic/protobufs
 Location in this repository: protocol-meshtastic/src/main/proto/
 License: GNU General Public License v3.0
 Notes: Vendored public .proto files used to speak the Meshtastic® PhoneAPI.
-Ridgelink does not include Meshtastic firmware.
+Ridgelink does not include Meshtastic firmware. Firmware update downloads
+images at runtime from official https://github.com/meshtastic/firmware
+releases. Those firmware binaries keep their upstream licenses.
 
 Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software
 components are released under various licenses, see GitHub for details. No
@@ -68,15 +70,15 @@ Project: https://github.com/mik3y/usb-serial-for-android
 License: MIT
 Copyright: Copyright (c) 2011-2013 Google Inc.
            Copyright (c) 2013 Mike Wakerly
-Status: Bundled in Ridgelink v0.2.0 for USB serial connections. Versions 3.0.0
-and later are MIT.
+Status: Bundled in Ridgelink for USB serial connections and ESP32 USB
+flashing. Versions 3.0.0 and later are MIT.
 
 MeshCore
 --------
 Project: https://github.com/meshcore-dev/MeshCore
 License: MIT
 Copyright: Copyright (c) 2025 Scott Powell / rippleradios.com
-Status: Ridgelink v0.2.0 implements the public MeshCore companion protocol.
+Status: Ridgelink implements the public MeshCore companion protocol.
 Ridgelink does not vendor MeshCore firmware. MeshCore firmware itself remains
 MIT-licensed upstream.
 

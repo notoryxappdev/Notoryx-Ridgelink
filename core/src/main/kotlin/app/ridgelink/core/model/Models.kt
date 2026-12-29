@@ -73,6 +73,7 @@ data class MeshChannel(
     val psk: ByteArray = ByteArray(0),
     val uplinkEnabled: Boolean = false,
     val downlinkEnabled: Boolean = false,
+    val protocol: RadioProtocol = RadioProtocol.MESHTASTIC,
 ) {
     val displayName: String
         get() = when {
@@ -89,7 +90,8 @@ data class MeshChannel(
             role == other.role &&
             psk.contentEquals(other.psk) &&
             uplinkEnabled == other.uplinkEnabled &&
-            downlinkEnabled == other.downlinkEnabled
+            downlinkEnabled == other.downlinkEnabled &&
+            protocol == other.protocol
     }
 
     override fun hashCode(): Int {
@@ -99,6 +101,7 @@ data class MeshChannel(
         result = 31 * result + psk.contentHashCode()
         result = 31 * result + uplinkEnabled.hashCode()
         result = 31 * result + downlinkEnabled.hashCode()
+        result = 31 * result + protocol.hashCode()
         return result
     }
 }

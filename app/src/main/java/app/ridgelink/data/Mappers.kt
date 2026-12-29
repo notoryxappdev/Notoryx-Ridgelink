@@ -67,6 +67,7 @@ fun ChannelEntity.toModel() = MeshChannel(
     psk = psk,
     uplinkEnabled = uplinkEnabled,
     downlinkEnabled = downlinkEnabled,
+    protocol = runCatching { RadioProtocol.valueOf(protocol) }.getOrDefault(RadioProtocol.MESHTASTIC),
 )
 
 fun ChatMessage.toEntity() = MessageEntity(

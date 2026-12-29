@@ -111,6 +111,7 @@ class MeshCoreSession(
                     name = channel.channel.name,
                     role = if (channel.channel.index == 0) ChannelRole.PRIMARY else ChannelRole.SECONDARY,
                     psk = channel.channel.secret,
+                    protocol = RadioProtocol.MESHCORE,
                 )
                 _channels.value = _channels.value.filter { it.index != mapped.index } + mapped
                 _events.emit(MeshCoreEvent.ChannelUpdated(mapped))
@@ -151,7 +152,7 @@ class MeshCoreSession(
 
     suspend fun setChannel(index: Int, name: String, secret: ByteArray) {
         command(CompanionCodec.setChannel(index, name, secret))
-        val mapped = MeshChannel(index, name, if (index == 0) ChannelRole.PRIMARY else ChannelRole.SECONDARY, secret)
+        val mapped = MeshChannel(index, name, if (index == 0) ChannelRole.PRIMARY else ChannelRole.SECONDARY, secret, protocol = RadioProtocol.MESHCORE)
         _channels.value = _channels.value.filter { it.index != index } + mapped
         _events.emit(MeshCoreEvent.ChannelUpdated(mapped))
     }

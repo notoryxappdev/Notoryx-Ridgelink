@@ -223,6 +223,11 @@ class MeshtasticSession(
         writeModule(module)
     }
 
+    suspend fun rebootIntoBleOta(sha256: ByteArray) {
+        val me = _myNodeNum.value ?: error("Radio is not ready")
+        send(MeshCodec.adminPacket(me.toInt(), me.toInt(), nextPacketId().toInt(), MeshCodec.rebootOta(sha256, sessionPasskey)))
+    }
+
     suspend fun setChannel(channel: MeshChannel) {
         val me = _myNodeNum.value ?: error("Radio is not ready")
         val proto = org.meshtastic.proto.ChannelProtos.Channel.newBuilder()

@@ -2,7 +2,7 @@
 
 Ridgelink is an original Android mesh-radio client for [Meshtastic®](https://meshtastic.org) LoRa radios and MeshCore companion radios.
 
-Phase 2 talks to Meshtastic® radios over Bluetooth LE, USB serial, and TCP port 4403, using the public PhoneAPI and the published [`meshtastic/protobufs`](https://github.com/meshtastic/protobufs) definitions. MeshCore companion radios connect over BLE and USB using the public companion protocol.
+Phase 3 talks to Meshtastic® radios over Bluetooth LE, USB serial, and TCP port 4403, using the public PhoneAPI and the published [`meshtastic/protobufs`](https://github.com/meshtastic/protobufs) definitions. MeshCore companion radios connect over BLE and USB using the public companion protocol. Both radios can stay connected so selected channels can be bridged.
 
 Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.
 
@@ -20,7 +20,7 @@ Compose preview renders of the Phase 1 screens with sample-mesh data. The live M
 | --- | --- |
 | ![Map](docs/screenshots/map.png) | ![Radio](docs/screenshots/radio.png) |
 
-## Features (Phase 2)
+## Features (Phase 3)
 
 - Scan for Meshtastic® radios over Bluetooth LE (service `6ba1b218-15a8-461f-9fa8-5dcae273eafd`)
 - Scan for MeshCore companion radios over Bluetooth LE (UART service `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`)
@@ -39,15 +39,19 @@ Compose preview renders of the Phase 1 screens with sample-mesh data. The live M
 - MeshCore contacts, direct messages, channels, and adverts in the same chats, nodes, and map screens
 - About and legal screen with the trademark notice and open-source licenses
 - Sample mesh and sample MeshCore modes so the screens can be explored without hardware
+- Dual-radio connections: Meshtastic® and MeshCore can stay connected at the same time
+- Channel bridge with pair picker, sender-name prefix, duplicate protection, loop protection, and a bridge status screen
+- Firmware update for supported boards: Meshtastic® BLE OTA when the board supports it, USB esptool-style flashing for ESP32, and UF2 guidance for nRF52/RP2040
+- Board detection from radio metadata, downloads from official [`meshtastic/firmware`](https://github.com/meshtastic/firmware/releases) GitHub releases, and a confirmation warning before flashing
 
 ## Architecture
 
 | Module | Role |
 | --- | --- |
-| `:core` | Domain models, stream framing (`0x94 0xC3`), transport interfaces, public BLE UUIDs |
-| `:protocol-meshtastic` | Vendored Meshtastic® protobufs, PhoneAPI codec, session/handshake, sample radio, channel share URLs |
+| `:core` | Domain models, stream framing (`0x94 0xC3`), transport interfaces, public BLE UUIDs, channel bridge, firmware catalog and flash framing |
+| `:protocol-meshtastic` | Vendored Meshtastic® protobufs, PhoneAPI codec, session/handshake, sample radio, channel share URLs, BLE OTA reboot request |
 | `:protocol-meshcore` | MeshCore companion codec, session, USB framing, sample companion |
-| `:app` | Compose UI, BLE/USB/TCP transports, Room database, foreground service, notifications |
+| `:app` | Compose UI, BLE/USB/TCP transports, Room database, foreground service, notifications, bridge UI, firmware download and flash flows |
 
 USB serial and TCP reuse `StreamFramer` for Meshtastic®. MeshCore USB uses the public `<` / `>` length-prefixed companion framing.
 
@@ -106,7 +110,7 @@ The public OpenStreetMap tile service is donation-funded and best-effort. A prod
 
 ## Roadmap
 
-**Phase 3 — bridging and firmware**
+**Phase 3 — bridging and firmware** (this release)
 - Bridge selected channels between Meshtastic® and MeshCore
 - Firmware download and install for supported boards
 

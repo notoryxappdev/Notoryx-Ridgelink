@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.ridgelink.RidgelinkApp
+import app.ridgelink.core.bridge.BridgePair
+import app.ridgelink.core.bridge.BridgeStatus
 import app.ridgelink.core.model.ChatMessage
 import app.ridgelink.core.model.ConnectionStatus
 import app.ridgelink.core.model.MeshChannel
@@ -12,15 +14,20 @@ import app.ridgelink.core.model.RadioConfigSnapshot
 import app.ridgelink.core.model.RadioDevice
 import app.ridgelink.core.model.RadioProtocol
 import app.ridgelink.core.model.TracerouteResult
-import kotlinx.coroutines.flow.SharingStarted
+import app.ridgelink.firmware.FirmwareUiState
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class MeshViewModel(application: Application) : AndroidViewModel(application) {
-    private val radio = (application as RidgelinkApp).radio
+    private val app = application as RidgelinkApp
+    private val radio = app.radio
+    private val firmware = app.firmware
 
     val status: StateFlow<ConnectionStatus> = radio.status
+    val meshtasticStatus: StateFlow<ConnectionStatus> = radio.meshtasticStatus
+    val meshCoreStatus: StateFlow<ConnectionStatus> = radio.meshCoreStatus
+    val bridgeStatus: StateFlow<BridgeStatus> = radio.bridgeStatus
+    val firmwareState: StateFlow<FirmwareUiState> = firmware.state
     val devices = radio.scanner.devices
     val scanning = radio.scanner.scanning
     val usbDevices = radio.usbDevices
@@ -37,17 +44,23 @@ class MeshViewModel(application: Application) : AndroidViewModel(application) {
     fun connect(device: RadioDevice) = radio.connect(device)
     fun connectSample() = radio.connectSample()
     fun connectSampleMeshCore() = radio.connectSampleMeshCore()
+    fun connectBothSamples() = radio.connectBothSamples()
+    fun injectSampleBridgeTraffic() = radio.injectSampleBridgeTraffic()
     fun connectTcp(host: String) = radio.connectTcp(host)
     fun connectUsb(device: RadioDevice) = radio.connectUsb(device)
     fun refreshUsb() = radio.refreshUsb()
     fun disconnect() = radio.disconnect()
+    fun setBridgeEnabled(enabled: Boolean) = radio.setBridgeEnabled(enabled)
+    fun setBridgePairs(pairs: List<BridgePair>) = radio.setBridgePairs(pairs)
 
-    fun sendChannel(index: Int, text: String) {
-        viewModelScope.launch { radio.sendChannel(index, text) }
+    fun sendChannel(index: Int, text: String, protocol: RadioProtocol = RadioProtocol.MESHTASTIC) {
+        viewModelScope.launch { radio.sendChannel(index, text, protocol) }
     }
 
     fun sendDirect(nodeNum: Long, text: String, meshCore: Boolean = false) {
-        viewModelScope.launch { radio.sendDirect(nodeNum, text) }
+        viewModelScope.launch {
+            radio.sendDirect(nodeNum, text, if (meshCore) RadioProtocol.MESHCORE else RadioProtocol.MESHTASTIC)
+        }
     }
 
     fun saveOwner(longName: String, shortName: String) {
@@ -75,4 +88,9 @@ class MeshViewModel(application: Application) : AndroidViewModel(application) {
     fun sendSelfAdvert() { viewModelScope.launch { radio.sendSelfAdvert() } }
     fun traceroute(nodeNum: Long) { viewModelScope.launch { radio.traceroute(nodeNum) } }
     fun markRead(key: String) { viewModelScope.launch { radio.markRead(key) } }
+
+    fun refreshFirmwareBoard() = firmware.refreshBoard()
+    fun checkFirmwareRelease() = firmware.checkRelease()
+    fun downloadFirmware() = firmware.download()
+    fun installFirmware(confirmed: Boolean) = firmware.install(confirmed)
 }

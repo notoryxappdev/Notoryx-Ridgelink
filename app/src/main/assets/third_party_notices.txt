@@ -7,6 +7,7 @@ Meshtastic® protobuf definitions
 https://github.com/meshtastic/protobufs
 License: GPL-3.0
 Vendored under protocol-meshtastic/src/main/proto/
+Firmware images are downloaded at runtime from official GitHub releases and are not bundled.
 
 Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.
 
@@ -34,11 +35,11 @@ License: Apache License 2.0
 usb-serial-for-android
 https://github.com/mik3y/usb-serial-for-android
 License: MIT
-Bundled in Ridgelink v0.2.0 for USB serial connections.
+Bundled in Ridgelink for USB serial connections and ESP32 USB flashing.
 
 MeshCore
 https://github.com/meshcore-dev/MeshCore
 License: MIT
 Copyright (c) 2025 Scott Powell / rippleradios.com
-Ridgelink v0.2.0 implements the public MeshCore companion protocol.
+Ridgelink implements the public MeshCore companion protocol.
 Ridgelink does not vendor MeshCore firmware.

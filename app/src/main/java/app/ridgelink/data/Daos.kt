@@ -19,6 +19,9 @@ interface NodeDao {
 
     @Query("DELETE FROM nodes")
     suspend fun clear()
+
+    @Query("DELETE FROM nodes WHERE protocol = :protocol")
+    suspend fun clearProtocol(protocol: String)
 }
 
 @Dao
@@ -60,6 +63,9 @@ interface ChannelDao {
 
     @Query("DELETE FROM channels")
     suspend fun clear()
+
+    @Query("DELETE FROM channels WHERE protocol = :protocol")
+    suspend fun clearProtocol(protocol: String)
 }
 
 @Dao

@@ -180,6 +180,16 @@ object MeshCodec {
         return builder.build()
     }
 
+    fun rebootOta(sha256: ByteArray, sessionPasskey: ByteArray): AdminProtos.AdminMessage {
+        val event = AdminProtos.AdminMessage.OTAEvent.newBuilder()
+            .setRebootOtaMode(AdminProtos.OTAMode.OTA_BLE)
+            .setOtaHash(ByteString.copyFrom(sha256))
+            .build()
+        val builder = AdminProtos.AdminMessage.newBuilder().setOtaRequest(event)
+        if (sessionPasskey.isNotEmpty()) builder.sessionPasskey = ByteString.copyFrom(sessionPasskey)
+        return builder.build()
+    }
+
     fun setChannel(
         channel: ChannelProtos.Channel,
         sessionPasskey: ByteArray,

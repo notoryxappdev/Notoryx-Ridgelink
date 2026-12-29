@@ -37,6 +37,10 @@ class SampleCompanion : RadioTransport {
         _state.value = TransportState.IDLE
     }
 
+    suspend fun injectChannelText(index: Int, text: String) {
+        emit(channelMessage(index, text))
+    }
+
     override suspend fun write(payload: ByteArray) {
         if (payload.isEmpty()) return
         when (payload[0].toInt() and 0xFF) {
