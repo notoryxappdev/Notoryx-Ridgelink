@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android-linux:
     name: Android APK and Linux packages
@@ -122,7 +126,8 @@ jobs:
 
   macos:
     name: macOS package
-    runs-on: macos-latest
+    # macos-latest ARM64 jobs were cancelled after 15 minutes without a runner.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
