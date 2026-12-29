@@ -42,11 +42,4 @@ if [ -z "$sdkmanager_bin" ]; then
 fi
 
 echo "Using $sdkmanager_bin"
-case "$sdkmanager_bin" in
-  *.bat)
-    cmd.exe //c "\"${sdkmanager_bin}\" \"platforms;android-35\" \"build-tools;35.0.0\""
-    ;;
-  *)
-    "$sdkmanager_bin" "platforms;android-35" "build-tools;35.0.0"
-    ;;
-esac
+"$sdkmanager_bin" "platforms;android-35" "build-tools;35.0.0"
