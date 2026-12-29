@@ -22,7 +22,7 @@ jobs:
         with:
           packages: platform-tools
       - name: Install Android SDK 35
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: bash .github/install-android-sdk.sh
       - name: Prepare optional Android signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -86,7 +86,7 @@ jobs:
         with:
           packages: platform-tools
       - name: Install Android SDK 35
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: bash .github/install-android-sdk.sh
       - name: Build Windows MSI and EXE
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
@@ -133,7 +133,7 @@ jobs:
         with:
           packages: platform-tools
       - name: Install Android SDK 35
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: bash .github/install-android-sdk.sh
       - name: Build macOS DMG
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
