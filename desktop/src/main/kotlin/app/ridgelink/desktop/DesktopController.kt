@@ -42,7 +42,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-const val DESKTOP_APP_VERSION = "0.5.0"
+const val DESKTOP_APP_VERSION = "0.5.1"
 
 class DesktopController(
     private val scope: CoroutineScope,

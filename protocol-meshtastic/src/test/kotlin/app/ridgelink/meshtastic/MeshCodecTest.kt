@@ -1,5 +1,6 @@
 package app.ridgelink.meshtastic
 
+import org.meshtastic.proto.ChannelProtos
 import org.meshtastic.proto.ConfigProtos
 import org.meshtastic.proto.MeshProtos
 import org.meshtastic.proto.Portnums
@@ -80,6 +81,26 @@ class MeshCodecTest {
         val mapped = MeshMapper.nodeFromInfo(decoded.nodeInfo, localNodeNum = 1)
         assertEquals(42, mapped.nodeNum)
         assertEquals("Test Node", mapped.longName)
+
+        val padded = MeshProtos.NodeInfo.newBuilder()
+            .setNum(42)
+            .setUser(
+                MeshProtos.User.newBuilder()
+                    .setId("!0000002a")
+                    .setLongName("Test Node\u0000IZD leftover")
+                    .setShortName("TN\u0000XX")
+                    .build(),
+            )
+            .build()
+        val cleaned = MeshMapper.nodeFromInfo(padded, localNodeNum = 1)
+        assertEquals("Test Node", cleaned.longName)
+        assertEquals("TN", cleaned.shortName)
+
+        val channel = ChannelProtos.Channel.newBuilder()
+            .setIndex(1)
+            .setSettings(ChannelProtos.ChannelSettings.newBuilder().setName("Ridge\u0000junk").build())
+            .build()
+        assertEquals("Ridge", MeshMapper.channelOf(channel).name)
         assertEquals(5.5f, mapped.snr)
         assertEquals(44.9537, mapped.position!!.latitude, 0.0000001)
         assertEquals(-93.0900, mapped.position!!.longitude, 0.0000001)

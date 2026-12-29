@@ -424,8 +424,8 @@ class MeshtasticSession(
         }
         if (admin.hasGetOwnerResponse()) {
             val user = admin.getOwnerResponse
-            ownerLongName = user.longName
-            ownerShortName = user.shortName
+            ownerLongName = MeshMapper.visibleText(user.longName)
+            ownerShortName = MeshMapper.visibleText(user.shortName)
             publishConfig()
         }
         if (admin.hasGetConfigResponse()) ingestConfig(admin.getConfigResponse)
@@ -510,9 +510,9 @@ class MeshtasticSession(
     private suspend fun mergeUser(nodeNum: Long, user: MeshProtos.User) {
         val existing = _nodes.value[nodeNum] ?: return
         val updated = existing.copy(
-            userId = user.id.ifBlank { existing.userId },
-            longName = user.longName.ifBlank { existing.longName },
-            shortName = user.shortName.ifBlank { existing.shortName },
+            userId = MeshMapper.visibleText(user.id).ifBlank { existing.userId },
+            longName = MeshMapper.visibleText(user.longName).ifBlank { existing.longName },
+            shortName = MeshMapper.visibleText(user.shortName).ifBlank { existing.shortName },
             hardwareModel = user.hwModel.name,
         )
         _nodes.value = _nodes.value + (nodeNum to updated)

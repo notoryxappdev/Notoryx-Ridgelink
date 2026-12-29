@@ -78,4 +78,65 @@ class CompanionCodecTest {
         assertEquals("Overlook", contact.name)
         assertEquals(44.97, contact.latitude, 0.0001)
     }
+
+    @Test
+    fun fixedWidthNamesStopAtTheFirstNulAndIgnoreTrailingJunk() {
+        val junk = byteArrayOf(
+            'I'.code.toByte(), 'Z'.code.toByte(), 'D'.code.toByte(),
+            0xFF.toByte(), 0xFE.toByte(), '6'.code.toByte(),
+        )
+        fun nameField(text: String): ByteArray {
+            val field = ByteArray(32) { 0x5A }
+            text.toByteArray().copyInto(field)
+            field[text.length] = 0
+            junk.copyInto(field, text.length + 1)
+            return field
+        }
+
+        val publicChannel = ByteArray(50)
+        publicChannel[0] = CompanionCodec.RESP_CHANNEL_INFO.toByte()
+        publicChannel[1] = 0
+        nameField("Public").copyInto(publicChannel, 2)
+        ByteArray(16) { 0x11 }.copyInto(publicChannel, 34)
+        val testing = ByteArray(50)
+        testing[0] = CompanionCodec.RESP_CHANNEL_INFO.toByte()
+        testing[1] = 1
+        nameField("#testing").copyInto(testing, 2)
+        ByteArray(16) { 0x22 }.copyInto(testing, 34)
+
+        val publicParsed = (CompanionCodec.parse(publicChannel) as CompanionFrame.Channel).channel
+        val testingParsed = (CompanionCodec.parse(testing) as CompanionFrame.Channel).channel
+        assertEquals("Public", publicParsed.name)
+        assertEquals("#testing", testingParsed.name)
+        assertTrue(publicParsed.secret.contentEquals(ByteArray(16) { 0x11 }))
+        assertFalse(publicParsed.name.contains("IZD"))
+        assertFalse(testingParsed.name.contains("IZD"))
+
+        val contact = ByteArray(148)
+        contact[0] = CompanionCodec.RESP_CONTACT.toByte()
+        ByteArray(32) { 3 }.copyInto(contact, 1)
+        nameField("Overlook").copyInto(contact, 100)
+        assertEquals("Overlook", (CompanionCodec.parse(contact) as CompanionFrame.Contact).contact.name)
+
+        val self = ByteArray(58 + 16)
+        self[0] = CompanionCodec.RESP_SELF_INFO.toByte()
+        "Core".toByteArray().copyInto(self, 58)
+        self[62] = 0
+        junk.copyInto(self, 63)
+        assertEquals("Core", (CompanionCodec.parse(self) as CompanionFrame.SelfInfo).info.name)
+
+        val device = ByteArray(80)
+        device[0] = CompanionCodec.RESP_DEVICE_INFO.toByte()
+        device[1] = 3
+        device[3] = 8
+        "Heltec".toByteArray().copyInto(device, 20)
+        device[26] = 0
+        junk.copyInto(device, 27)
+        "1.12.0".toByteArray().copyInto(device, 60)
+        device[66] = 0
+        junk.copyInto(device, 67)
+        val info = (CompanionCodec.parse(device) as CompanionFrame.DeviceInfo).info
+        assertEquals("Heltec", info.model)
+        assertEquals("1.12.0", info.version)
+    }
 }

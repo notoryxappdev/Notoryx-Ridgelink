@@ -20,10 +20,9 @@ object MeshMapper {
         val lastHeard = info.lastHeard.takeIf { it != 0 }?.toLong()?.and(0xFFFF_FFFFL)
         return MeshNode(
             nodeNum = info.num.toLong() and 0xFFFF_FFFFL,
-            userId = user?.id?.ifBlank { nodeIdHex(info.num.toLong() and 0xFFFF_FFFFL) }
-                ?: nodeIdHex(info.num.toLong() and 0xFFFF_FFFFL),
-            longName = user?.longName.orEmpty(),
-            shortName = user?.shortName.orEmpty(),
+            userId = visibleText(user?.id).ifBlank { nodeIdHex(info.num.toLong() and 0xFFFF_FFFFL) },
+            longName = visibleText(user?.longName),
+            shortName = visibleText(user?.shortName),
             lastHeardEpochSec = lastHeard,
             snr = info.snr.takeIf { it != 0f },
             rssi = null,
@@ -54,7 +53,7 @@ object MeshMapper {
         val settings = if (channel.hasSettings()) channel.settings else null
         return MeshChannel(
             index = channel.index,
-            name = settings?.name.orEmpty(),
+            name = visibleText(settings?.name),
             role = when (channel.role) {
                 ChannelProtos.Channel.Role.PRIMARY -> ChannelRole.PRIMARY
                 ChannelProtos.Channel.Role.SECONDARY -> ChannelRole.SECONDARY
@@ -79,4 +78,7 @@ object MeshMapper {
             ?: ConfigProtos.Config.LoRaConfig.ModemPreset.LONG_FAST
 
     fun unsigned(value: Int): Long = value.toLong() and 0xFFFF_FFFFL
+
+    /** Meshtastic® protobuf strings are length-delimited, but still stop at a NUL if one is present. */
+    fun visibleText(value: String?): String = value.orEmpty().substringBefore('\u0000').trim()
 }

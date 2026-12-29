@@ -158,7 +158,7 @@ class DesktopClientTest {
             ZipFile(zip).use { archive ->
                 val meta = archive.getInputStream(archive.getEntry("meta.txt")).bufferedReader().readText()
                 val frames = archive.getInputStream(archive.getEntry("frames.log")).bufferedReader().readText()
-                assertTrue(meta.contains("appVersion=0.5.0"))
+                assertTrue(meta.contains("appVersion=0.5.1"))
                 assertTrue(meta.contains("uploaded=false"))
                 assertTrue(meta.contains("includeMessageText=false"))
                 assertTrue(frames.contains("FRAME MESHTASTIC"))

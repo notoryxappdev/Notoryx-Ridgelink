@@ -15,12 +15,18 @@ import app.ridgelink.core.transport.RadioTransport
 import app.ridgelink.core.transport.TransportKind
 import app.ridgelink.core.transport.TransportState
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
@@ -29,6 +35,7 @@ import java.util.UUID
 /**
  * Meshtastic BLE PhoneAPI transport.
  * Writes ToRadio, drains FromRadio until empty, and treats FromNum notifies as a wake signal.
+ * GATT commands run one at a time and wait for the matching callback.
  */
 @SuppressLint("MissingPermission")
 class BleRadioTransport(
@@ -41,13 +48,16 @@ class BleRadioTransport(
     private val incomingChannel = Channel<ByteArray>(Channel.UNLIMITED)
     override val incoming: Flow<ByteArray> = incomingChannel.receiveAsFlow()
 
-    private val opMutex = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val gattOps = GattSerialQueue()
+    private val drainMutex = Mutex()
     private var gatt: BluetoothGatt? = null
     private var toRadio: BluetoothGattCharacteristic? = null
     private var fromRadio: BluetoothGattCharacteristic? = null
     private var fromNum: BluetoothGattCharacteristic? = null
-    private var connectWait: CompletableDeferred<Unit>? = null
+    private var connectedWait: CompletableDeferred<Unit>? = null
     private var mtuWait: CompletableDeferred<Int>? = null
+    private var servicesWait: CompletableDeferred<Unit>? = null
     private var writeWait: CompletableDeferred<Unit>? = null
     private var readWait: CompletableDeferred<ByteArray>? = null
     private var descWait: CompletableDeferred<Unit>? = null
@@ -57,47 +67,42 @@ class BleRadioTransport(
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                gatt.requestMtu(MeshUuids.REQUESTED_MTU)
+                connectedWait?.complete(Unit)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 _state.value = TransportState.FAILED
-                connectWait?.completeExceptionally(IllegalStateException("BLE disconnected ($status)"))
+                connectedWait?.completeExceptionally(IllegalStateException("BLE disconnected ($status)"))
+                failPending("BLE disconnected ($status)")
                 incomingChannel.close()
             }
         }
 
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
             mtuWait?.complete(mtu)
-            gatt.discoverServices()
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                connectWait?.completeExceptionally(IllegalStateException("Service discovery failed"))
+                servicesWait?.completeExceptionally(IllegalStateException("Service discovery failed"))
                 return
             }
             val service = gatt.getService(UUID.fromString(MeshUuids.SERVICE))
             if (service == null) {
-                connectWait?.completeExceptionally(IllegalStateException("Meshtastic® service missing"))
+                servicesWait?.completeExceptionally(IllegalStateException("Meshtastic® service missing"))
                 return
             }
             toRadio = service.getCharacteristic(UUID.fromString(MeshUuids.TORADIO))
             fromRadio = service.getCharacteristic(UUID.fromString(MeshUuids.FROMRADIO))
             fromNum = service.getCharacteristic(UUID.fromString(MeshUuids.FROMNUM))
             if (toRadio == null || fromRadio == null || fromNum == null) {
-                connectWait?.completeExceptionally(IllegalStateException("Meshtastic® characteristics missing"))
+                servicesWait?.completeExceptionally(IllegalStateException("Meshtastic® characteristics missing"))
                 return
             }
-            enableFromNumNotifications(gatt)
+            servicesWait?.complete(Unit)
         }
 
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
-            if (status == BluetoothGatt.GATT_SUCCESS) {
-                descWait?.complete(Unit)
-                connectWait?.complete(Unit)
-            } else {
-                descWait?.completeExceptionally(IllegalStateException("Notify enable failed"))
-                connectWait?.completeExceptionally(IllegalStateException("Notify enable failed"))
-            }
+            if (status == BluetoothGatt.GATT_SUCCESS) descWait?.complete(Unit)
+            else descWait?.completeExceptionally(IllegalStateException("Notify enable failed"))
         }
 
         override fun onCharacteristicWrite(
@@ -153,101 +158,136 @@ class BleRadioTransport(
         val manager = context.getSystemService(BluetoothManager::class.java)
         val adapter = manager.adapter ?: error("Bluetooth is not available")
         val device = adapter.getRemoteDevice(address)
-        connectWait = CompletableDeferred()
-        mtuWait = CompletableDeferred()
+        connectedWait = CompletableDeferred()
         gatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
         } else {
             device.connectGatt(context, false, callback)
         }
-        withTimeout(20_000) { connectWait!!.await() }
+        withTimeout(20_000) { connectedWait!!.await() }
+        gattOps.run {
+            requestMtuAndWait()
+            discoverServicesAndWait()
+            enableFromNumNotificationsAndWait()
+        }
         _state.value = TransportState.CONNECTED
         drain()
     }
 
     override suspend fun disconnect() {
         _state.value = TransportState.DISCONNECTING
+        failPending("BLE disconnected")
         gatt?.disconnect()
         gatt?.close()
         gatt = null
+        scope.cancel()
         _state.value = TransportState.IDLE
         incomingChannel.close()
     }
 
     override suspend fun write(payload: ByteArray) {
-        opMutex.withLock {
+        gattOps.run {
             val characteristic = toRadio ?: error("Not connected")
             val g = gatt ?: error("Not connected")
             writeWait = CompletableDeferred()
             characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-            if (Build.VERSION.SDK_INT >= 33) {
-                val status = g.writeCharacteristic(characteristic, payload, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
-                if (status != BluetoothGatt.GATT_SUCCESS) error("Write start failed $status")
+            val started = if (Build.VERSION.SDK_INT >= 33) {
+                g.writeCharacteristic(characteristic, payload, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothGatt.GATT_SUCCESS
             } else {
                 @Suppress("DEPRECATION")
                 characteristic.value = payload
                 @Suppress("DEPRECATION")
-                if (!g.writeCharacteristic(characteristic)) error("Write start failed")
+                g.writeCharacteristic(characteristic)
             }
+            if (!started) error("Write start failed")
             withTimeout(8_000) { writeWait!!.await() }
         }
         drain()
     }
 
-    private fun enableFromNumNotifications(gatt: BluetoothGatt) {
-        val characteristic = fromNum ?: return
-        gatt.setCharacteristicNotification(characteristic, true)
+    private suspend fun requestMtuAndWait() {
+        val g = gatt ?: error("Not connected")
+        mtuWait = CompletableDeferred()
+        if (!g.requestMtu(MeshUuids.REQUESTED_MTU)) return
+        withTimeout(8_000) { mtuWait!!.await() }
+    }
+
+    private suspend fun discoverServicesAndWait() {
+        val g = gatt ?: error("Not connected")
+        servicesWait = CompletableDeferred()
+        if (!g.discoverServices()) error("Service discovery start failed")
+        withTimeout(12_000) { servicesWait!!.await() }
+    }
+
+    private suspend fun enableFromNumNotificationsAndWait() {
+        val g = gatt ?: error("Not connected")
+        val characteristic = fromNum ?: error("Meshtastic® characteristics missing")
+        g.setCharacteristicNotification(characteristic, true)
         val descriptor = characteristic.getDescriptor(UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"))
-        if (descriptor == null) {
-            connectWait?.complete(Unit)
-            return
+            ?: return
+        writeDescriptorAndWait(g, descriptor)
+    }
+
+    private suspend fun writeDescriptorAndWait(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor) {
+        repeat(6) { attempt ->
+            descWait = CompletableDeferred()
+            val started = if (Build.VERSION.SDK_INT >= 33) {
+                gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothGatt.GATT_SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                @Suppress("DEPRECATION")
+                gatt.writeDescriptor(descriptor)
+            }
+            if (started) {
+                withTimeout(8_000) { descWait!!.await() }
+                return
+            }
+            delay(40L * (attempt + 1))
         }
-        descWait = CompletableDeferred()
-        if (Build.VERSION.SDK_INT >= 33) {
-            gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
-        } else {
-            @Suppress("DEPRECATION")
-            descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-            @Suppress("DEPRECATION")
-            gatt.writeDescriptor(descriptor)
-        }
+        error("Notify enable start failed")
     }
 
     private fun drainAsync() {
-        val g = gatt ?: return
-        g.let {
-            // Drain is launched from GATT callbacks; the session collector is already running.
-            Thread {
-                kotlinx.coroutines.runBlocking { drain() }
-            }.start()
-        }
+        scope.launch { drain() }
     }
 
     suspend fun drain() {
-        if (draining) {
-            redrain = true
-            return
-        }
-        draining = true
-        try {
-            do {
-                redrain = false
-                while (true) {
-                    val bytes = readFromRadio()
-                    if (bytes.isEmpty()) break
-                    incomingChannel.send(bytes)
-                }
-            } while (redrain)
-        } finally {
-            draining = false
+        drainMutex.withLock {
+            if (draining) {
+                redrain = true
+                return
+            }
+            draining = true
+            try {
+                do {
+                    redrain = false
+                    while (true) {
+                        val bytes = readFromRadio()
+                        if (bytes.isEmpty()) break
+                        incomingChannel.send(bytes)
+                    }
+                } while (redrain)
+            } finally {
+                draining = false
+            }
         }
     }
 
-    private suspend fun readFromRadio(): ByteArray = opMutex.withLock {
-        val characteristic = fromRadio ?: return ByteArray(0)
-        val g = gatt ?: return ByteArray(0)
+    private suspend fun readFromRadio(): ByteArray = gattOps.run {
+        val characteristic = fromRadio ?: return@run ByteArray(0)
+        val g = gatt ?: return@run ByteArray(0)
         readWait = CompletableDeferred()
-        if (!g.readCharacteristic(characteristic)) return ByteArray(0)
+        if (!g.readCharacteristic(characteristic)) return@run ByteArray(0)
         withTimeout(8_000) { readWait!!.await() }
+    }
+
+    private fun failPending(message: String) {
+        val error = IllegalStateException(message)
+        mtuWait?.completeExceptionally(error)
+        servicesWait?.completeExceptionally(error)
+        writeWait?.completeExceptionally(error)
+        readWait?.completeExceptionally(error)
+        descWait?.completeExceptionally(error)
     }
 }

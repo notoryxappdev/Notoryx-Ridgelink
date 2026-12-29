@@ -116,7 +116,10 @@ export function fieldFloat(fields, number) {
 
 export function fieldString(fields, number) {
   const bytes = fieldBytes(fields, number);
-  return bytes ? textDecoder.decode(bytes) : "";
+  if (!bytes) return "";
+  const text = textDecoder.decode(bytes);
+  const end = text.indexOf("\0");
+  return (end < 0 ? text : text.slice(0, end)).trim();
 }
 
 export function unsigned32(value) {

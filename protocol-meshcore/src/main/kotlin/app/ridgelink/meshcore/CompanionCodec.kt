@@ -126,22 +126,22 @@ object CompanionCodec {
         val key = frame.copyOfRange(4, 36)
         val lat = getInt(frame, 36) / 1_000_000.0
         val lon = getInt(frame, 40) / 1_000_000.0
-        val name = if (frame.size > 58) frame.copyOfRange(58, frame.size).toString(Charsets.UTF_8).trimEnd('\u0000') else ""
+        val name = if (frame.size > 58) cString(frame.copyOfRange(58, frame.size)) else ""
         return SelfInfo(key, name, lat, lon, frame[2].toInt() and 0xFF)
     }
 
     private fun parseDevice(frame: ByteArray): DeviceInfo {
         val fw = frame.getOrNull(1)?.toInt()?.and(0xFF) ?: 0
         val maxChannels = if (frame.size > 3) frame[3].toInt() and 0xFF else 8
-        val model = if (frame.size >= 60) frame.copyOfRange(20, 60).toString(Charsets.UTF_8).trimEnd('\u0000').trim() else ""
-        val version = if (frame.size >= 80) frame.copyOfRange(60, 80).toString(Charsets.UTF_8).trimEnd('\u0000').trim() else ""
+        val model = if (frame.size >= 60) cString(frame.copyOfRange(20, 60)) else ""
+        val version = if (frame.size >= 80) cString(frame.copyOfRange(60, 80)) else ""
         return DeviceInfo(fw, maxChannels, model, version)
     }
 
     private fun parseContact(frame: ByteArray): ContactInfo {
         require(frame.size >= 148) { "contact frame too short: ${frame.size}" }
         val key = frame.copyOfRange(1, 33)
-        val name = frame.copyOfRange(100, 132).toString(Charsets.UTF_8).trimEnd('\u0000').trim()
+        val name = cString(frame.copyOfRange(100, 132))
         val lastAdvert = getInt(frame, 132)
         val lat = getInt(frame, 136) / 1_000_000.0
         val lon = getInt(frame, 140) / 1_000_000.0
@@ -150,7 +150,9 @@ object CompanionCodec {
 
     private fun parseChannel(frame: ByteArray): ChannelInfo {
         require(frame.size >= 50)
-        val name = frame.copyOfRange(2, 34).toString(Charsets.UTF_8).trimEnd('\u0000').trim()
+        // PACKET_CHANNEL_INFO name is 32 bytes at offset 2. Firmware writes it with
+        // strcpy, so bytes after the first NUL can be leftover buffer contents.
+        val name = cString(frame.copyOfRange(2, 34))
         val secret = frame.copyOfRange(34, 50)
         return ChannelInfo(frame[1].toInt() and 0xFF, name, secret)
     }
@@ -210,6 +212,12 @@ object CompanionCodec {
 
     fun getInt(source: ByteArray, offset: Int): Int =
         ByteBuffer.wrap(source, offset, 4).order(ByteOrder.LITTLE_ENDIAN).int
+
+    /** Decode a fixed-width or trailing UTF-8 field, stopping at the first NUL. */
+    fun cString(bytes: ByteArray): String {
+        val end = bytes.indexOf(0).let { if (it < 0) bytes.size else it }
+        return bytes.copyOf(end).toString(Charsets.UTF_8).trim()
+    }
 }
 
 object MeshCoreUsbFramer {

@@ -16,19 +16,18 @@ import app.ridgelink.core.transport.TransportKind
 import app.ridgelink.core.transport.TransportState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import java.util.UUID
 
 /**
  * MeshCore companion BLE UART transport. Writes go to the RX characteristic;
- * radio frames arrive as TX notifications.
+ * radio frames arrive as TX notifications. GATT commands run one at a time.
  */
 @SuppressLint("MissingPermission")
 class MeshCoreBleTransport(
@@ -41,50 +40,54 @@ class MeshCoreBleTransport(
     private val incomingChannel = Channel<ByteArray>(Channel.UNLIMITED)
     override val incoming: Flow<ByteArray> = incomingChannel.receiveAsFlow()
 
-    private val writeMutex = Mutex()
+    private val gattOps = GattSerialQueue()
     private var gatt: BluetoothGatt? = null
     private var rx: BluetoothGattCharacteristic? = null
     private var tx: BluetoothGattCharacteristic? = null
-    private var connectWait: CompletableDeferred<Unit>? = null
+    private var connectedWait: CompletableDeferred<Unit>? = null
+    private var mtuWait: CompletableDeferred<Int>? = null
+    private var servicesWait: CompletableDeferred<Unit>? = null
+    private var descWait: CompletableDeferred<Unit>? = null
     private var writeWait: CompletableDeferred<Unit>? = null
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                gatt.requestMtu(185)
+                connectedWait?.complete(Unit)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 _state.value = TransportState.FAILED
-                connectWait?.completeExceptionally(IllegalStateException("MeshCore BLE disconnected ($status)"))
+                connectedWait?.completeExceptionally(IllegalStateException("MeshCore BLE disconnected ($status)"))
+                failPending("MeshCore BLE disconnected ($status)")
                 incomingChannel.close()
             }
         }
 
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
-            gatt.discoverServices()
+            mtuWait?.complete(mtu)
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                connectWait?.completeExceptionally(IllegalStateException("MeshCore service discovery failed"))
+                servicesWait?.completeExceptionally(IllegalStateException("MeshCore service discovery failed"))
                 return
             }
             val service = gatt.getService(UUID.fromString(MeshCoreUuids.SERVICE))
             if (service == null) {
-                connectWait?.completeExceptionally(IllegalStateException("MeshCore UART service missing"))
+                servicesWait?.completeExceptionally(IllegalStateException("MeshCore UART service missing"))
                 return
             }
             rx = service.getCharacteristic(UUID.fromString(MeshCoreUuids.RX))
             tx = service.getCharacteristic(UUID.fromString(MeshCoreUuids.TX))
             if (rx == null || tx == null) {
-                connectWait?.completeExceptionally(IllegalStateException("MeshCore UART characteristics missing"))
+                servicesWait?.completeExceptionally(IllegalStateException("MeshCore UART characteristics missing"))
                 return
             }
-            enableTxNotifications(gatt)
+            servicesWait?.complete(Unit)
         }
 
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
-            if (status == BluetoothGatt.GATT_SUCCESS) connectWait?.complete(Unit)
-            else connectWait?.completeExceptionally(IllegalStateException("MeshCore notify enable failed"))
+            if (status == BluetoothGatt.GATT_SUCCESS) descWait?.complete(Unit)
+            else descWait?.completeExceptionally(IllegalStateException("MeshCore notify enable failed"))
         }
 
         override fun onCharacteristicWrite(
@@ -120,18 +123,24 @@ class MeshCoreBleTransport(
         val adapter = context.getSystemService(BluetoothManager::class.java).adapter
             ?: error("Bluetooth is not available")
         val device = adapter.getRemoteDevice(address)
-        connectWait = CompletableDeferred()
+        connectedWait = CompletableDeferred()
         gatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
         } else {
             device.connectGatt(context, false, callback)
         }
-        withTimeout(20_000) { connectWait!!.await() }
+        withTimeout(20_000) { connectedWait!!.await() }
+        gattOps.run {
+            requestMtuAndWait()
+            discoverServicesAndWait()
+            enableTxNotificationsAndWait()
+        }
         _state.value = TransportState.CONNECTED
     }
 
     override suspend fun disconnect() {
         _state.value = TransportState.DISCONNECTING
+        failPending("MeshCore BLE disconnected")
         gatt?.disconnect()
         gatt?.close()
         gatt = null
@@ -140,39 +149,68 @@ class MeshCoreBleTransport(
     }
 
     override suspend fun write(payload: ByteArray) {
-        writeMutex.withLock {
+        gattOps.run {
             val characteristic = rx ?: error("Not connected")
             val g = gatt ?: error("Not connected")
             writeWait = CompletableDeferred()
             characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-            if (Build.VERSION.SDK_INT >= 33) {
-                val status = g.writeCharacteristic(characteristic, payload, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
-                if (status != BluetoothGatt.GATT_SUCCESS) error("MeshCore write start failed $status")
+            val started = if (Build.VERSION.SDK_INT >= 33) {
+                g.writeCharacteristic(characteristic, payload, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothGatt.GATT_SUCCESS
             } else {
                 @Suppress("DEPRECATION")
                 characteristic.value = payload
                 @Suppress("DEPRECATION")
-                if (!g.writeCharacteristic(characteristic)) error("MeshCore write start failed")
+                g.writeCharacteristic(characteristic)
             }
+            if (!started) error("MeshCore write start failed")
             withTimeout(8_000) { writeWait!!.await() }
         }
     }
 
-    private fun enableTxNotifications(gatt: BluetoothGatt) {
-        val characteristic = tx ?: return
-        gatt.setCharacteristicNotification(characteristic, true)
+    private suspend fun requestMtuAndWait() {
+        val g = gatt ?: error("Not connected")
+        mtuWait = CompletableDeferred()
+        if (!g.requestMtu(185)) return
+        withTimeout(8_000) { mtuWait!!.await() }
+    }
+
+    private suspend fun discoverServicesAndWait() {
+        val g = gatt ?: error("Not connected")
+        servicesWait = CompletableDeferred()
+        if (!g.discoverServices()) error("MeshCore service discovery start failed")
+        withTimeout(12_000) { servicesWait!!.await() }
+    }
+
+    private suspend fun enableTxNotificationsAndWait() {
+        val g = gatt ?: error("Not connected")
+        val characteristic = tx ?: error("MeshCore UART characteristics missing")
+        g.setCharacteristicNotification(characteristic, true)
         val descriptor = characteristic.getDescriptor(UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"))
-        if (descriptor == null) {
-            connectWait?.complete(Unit)
-            return
+            ?: return
+        repeat(6) { attempt ->
+            descWait = CompletableDeferred()
+            val started = if (Build.VERSION.SDK_INT >= 33) {
+                g.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothGatt.GATT_SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                @Suppress("DEPRECATION")
+                g.writeDescriptor(descriptor)
+            }
+            if (started) {
+                withTimeout(8_000) { descWait!!.await() }
+                return
+            }
+            delay(40L * (attempt + 1))
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
-        } else {
-            @Suppress("DEPRECATION")
-            descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-            @Suppress("DEPRECATION")
-            gatt.writeDescriptor(descriptor)
-        }
+        error("MeshCore notify enable start failed")
+    }
+
+    private fun failPending(message: String) {
+        val error = IllegalStateException(message)
+        mtuWait?.completeExceptionally(error)
+        servicesWait?.completeExceptionally(error)
+        descWait?.completeExceptionally(error)
+        writeWait?.completeExceptionally(error)
     }
 }

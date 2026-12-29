@@ -3,8 +3,12 @@ import assert from "node:assert/strict";
 import { StreamDecoder, encodeFrame, WAKE_BYTES } from "../js/framer.js";
 import {
   CONFIG_NONCE,
+  concatBytes,
   decodeFromRadio,
+  encodeBytes,
+  encodeString,
   encodeTextPacket,
+  encodeUint,
   encodeWantConfig,
 } from "../js/protobuf.js";
 import { MeshSession } from "../js/session.js";
@@ -47,4 +51,25 @@ test("sample radio handshake reaches ready and stores channel text", async () =>
   assert.ok(state.messages.some((message) => message.text.includes("Ridge net")));
   const decoded = decodeFromRadio(Uint8Array.from([0x38, 0xac, 0x9e, 0x04]));
   assert.equal(decoded.configCompleteId, CONFIG_NONCE);
+});
+
+test("protobuf names stop at the first NUL", () => {
+  const user = concatBytes([
+    encodeString(1, "!0000002a"),
+    encodeString(2, "Test Node\0IZD leftover"),
+    encodeString(3, "TN\0XX"),
+  ]);
+  const node = encodeBytes(4, concatBytes([
+    encodeUint(1, 42),
+    encodeBytes(2, user),
+  ]));
+  const channel = encodeBytes(10, concatBytes([
+    encodeUint(1, 0),
+    encodeBytes(2, encodeString(3, "Primary\0junk")),
+  ]));
+  const decodedNode = decodeFromRadio(node);
+  const decodedChannel = decodeFromRadio(channel);
+  assert.equal(decodedNode.nodeInfo.user.longName, "Test Node");
+  assert.equal(decodedNode.nodeInfo.user.shortName, "TN");
+  assert.equal(decodedChannel.channel.name, "Primary");
 });

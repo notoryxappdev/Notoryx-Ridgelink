@@ -26,7 +26,7 @@ class RidgelinkApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val osm = Configuration.getInstance()
-        osm.userAgentValue = "Ridgelink/0.5.0 (+https://github.com/notoryxappdev/Notoryx-Ridgelink)"
+        osm.userAgentValue = "Ridgelink/0.5.1 (+https://github.com/notoryxappdev/Notoryx-Ridgelink)"
         RadioLinkService.ensureChannels(this)
         osm.osmdroidBasePath = filesDir
         osm.osmdroidTileCache = cacheDir.resolve("osmdroid")
