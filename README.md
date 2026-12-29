@@ -1,6 +1,6 @@
 # Ridgelink
 
-Ridgelink is an original Android mesh-radio client for Meshtastic LoRa radios. It is inspired by the feature set and calm field-app feel of [Highbridge](https://github.com/Kabifff/Highbridge), but every line of application code in this repository was written fresh. Highbridge source was not copied.
+Ridgelink is an original Android mesh-radio client for Meshtastic LoRa radios. 
 
 Phase 1 talks to Meshtastic radios over Bluetooth LE, using the public Meshtastic PhoneAPI and the official [`meshtastic/protobufs`](https://github.com/meshtastic/protobufs) definitions.
 
