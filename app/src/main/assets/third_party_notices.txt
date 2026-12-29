@@ -43,3 +43,13 @@ License: MIT
 Copyright (c) 2025 Scott Powell / rippleradios.com
 Ridgelink implements the public MeshCore companion protocol.
 Ridgelink does not vendor MeshCore firmware.
+
+Reticulum / LXMF
+https://reticulum.network
+Ridgelink implements the public Reticulum packet layout and LXMF packing.
+Ridgelink does not vendor RNS. Upstream RNS uses the Reticulum License.
+
+Bouncy Castle
+https://www.bouncycastle.org
+License: MIT
+Used for Reticulum identity cryptography.

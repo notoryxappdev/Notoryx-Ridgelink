@@ -76,3 +76,24 @@ interface ConversationReadDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(read: ConversationReadEntity)
 }
+
+@Dao
+interface WardriveDao {
+    @Query("SELECT * FROM wardrive_points ORDER BY timestampEpochMs DESC")
+    fun observeAll(): Flow<List<WardrivePointEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(points: List<WardrivePointEntity>)
+
+    @Query("DELETE FROM wardrive_points")
+    suspend fun clear()
+}
+
+@Dao
+interface VoiceNoteDao {
+    @Query("SELECT * FROM voice_notes ORDER BY timestampEpochMs DESC")
+    fun observeAll(): Flow<List<VoiceNoteEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(note: VoiceNoteEntity)
+}

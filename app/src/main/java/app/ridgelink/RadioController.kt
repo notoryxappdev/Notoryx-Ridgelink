@@ -151,6 +151,8 @@ class RadioController(
         }
     }
 
+    var onBinary: ((Long, ByteArray) -> Unit)? = null
+
     fun meshtasticDevice(): RadioDevice? = wantedDevice
     fun meshCoreDevice(): RadioDevice? = wantedMeshCore
     fun isSampleMeshtastic(): Boolean = wantedDevice?.link == "SAMPLE"
@@ -199,6 +201,35 @@ class RadioController(
         val session = session ?: return
         val packetId = session.sendText(broadcastNodeNum(), channelIndex, text)
         persistOutgoing(ConversationId.channel(channelIndex), broadcastNodeNum(), channelIndex, text, packetId, RadioProtocol.MESHTASTIC)
+    }
+
+    suspend fun sendBinary(payload: ByteArray, channelIndex: Int = 0) {
+        session?.sendBinary(broadcastNodeNum(), channelIndex, payload)
+    }
+
+    suspend fun persistExternalMessage(
+        conversationKey: String,
+        text: String,
+        outgoing: Boolean,
+        protocol: RadioProtocol,
+    ) {
+        db.messages().upsert(
+            ChatMessage(
+                id = UUID.randomUUID().toString(),
+                conversation = ConversationId(
+                    kind = app.ridgelink.core.model.ConversationKind.DIRECT,
+                    key = conversationKey,
+                ),
+                fromNode = 0,
+                toNode = 0,
+                channelIndex = 0,
+                text = text,
+                timestampEpochMs = System.currentTimeMillis(),
+                outgoing = outgoing,
+                status = if (outgoing) MessageStatus.SENT else MessageStatus.RECEIVED,
+                protocol = protocol,
+            ).toEntity(),
+        )
     }
 
     suspend fun sendDirect(nodeNum: Long, text: String, protocol: RadioProtocol = _activeProtocol.value) {
@@ -344,6 +375,7 @@ class RadioController(
                         publishCombined(event.stage, wantedDevice)
                     }
                     is MeshEvent.TextReceived -> persistIncoming(event)
+                    is MeshEvent.BinaryReceived -> onBinary?.invoke(event.fromNode, event.payload)
                     is MeshEvent.DeliveryUpdated -> handleDelivery(event.packetId, event.success)
                     is MeshEvent.TracerouteUpdated -> _traceroute.value = event.result
                     is MeshEvent.RadioRebooted -> {

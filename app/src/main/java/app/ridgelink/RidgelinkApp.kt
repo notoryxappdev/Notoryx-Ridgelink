@@ -2,6 +2,7 @@ package app.ridgelink
 
 import android.app.Application
 import app.ridgelink.data.RidgelinkDatabase
+import app.ridgelink.field.FieldController
 import app.ridgelink.firmware.FirmwareController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,12 +16,14 @@ class RidgelinkApp : Application() {
         private set
     lateinit var firmware: FirmwareController
         private set
+    lateinit var field: FieldController
+        private set
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
         super.onCreate()
         val osm = Configuration.getInstance()
-        osm.userAgentValue = "Ridgelink/0.3.0 (+https://github.com/notoryxappdev/Notoryx-Ridgelink)"
+        osm.userAgentValue = "Ridgelink/0.4.0 (+https://github.com/notoryxappdev/Notoryx-Ridgelink)"
         RadioLinkService.ensureChannels(this)
         osm.osmdroidBasePath = filesDir
         osm.osmdroidTileCache = cacheDir.resolve("osmdroid")
@@ -29,5 +32,7 @@ class RidgelinkApp : Application() {
         database = RidgelinkDatabase.create(this)
         radio = RadioController(this, database, appScope)
         firmware = FirmwareController(this, radio, appScope)
+        field = FieldController(this, database, radio, appScope)
+        radio.onBinary = { from, payload -> field.onBinary(from, payload) }
     }
 }

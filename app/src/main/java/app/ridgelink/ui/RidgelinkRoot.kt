@@ -42,7 +42,7 @@ fun RidgelinkRoot(
     val current = backStack?.destination?.route ?: "chats"
     val hideBar = current.startsWith("chat/") || current.startsWith("node/") ||
         current.startsWith("trace/") || current == "about" || current == "licenses" ||
-        current == "bridge" || current == "firmware"
+        current == "bridge" || current == "firmware" || current == "field"
 
     Scaffold(
         bottomBar = {
@@ -115,7 +115,11 @@ fun RidgelinkRoot(
                     onOpenAbout = { nav.navigate("about") },
                     onOpenBridge = { nav.navigate("bridge") },
                     onOpenFirmware = { nav.navigate("firmware") },
+                    onOpenField = { nav.navigate("field") },
                 )
+            }
+            composable("field") {
+                FieldScreen(viewModel = viewModel, onBack = { nav.popBackStack() })
             }
             composable("bridge") {
                 BridgeScreen(viewModel = viewModel, onBack = { nav.popBackStack() })

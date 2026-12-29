@@ -11,8 +11,10 @@ import androidx.room.RoomDatabase
         MessageEntity::class,
         ChannelEntity::class,
         ConversationReadEntity::class,
+        WardrivePointEntity::class,
+        VoiceNoteEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class RidgelinkDatabase : RoomDatabase() {
@@ -20,6 +22,8 @@ abstract class RidgelinkDatabase : RoomDatabase() {
     abstract fun messages(): MessageDao
     abstract fun channels(): ChannelDao
     abstract fun reads(): ConversationReadDao
+    abstract fun wardrive(): WardriveDao
+    abstract fun voiceNotes(): VoiceNoteDao
 
     companion object {
         fun create(context: Context): RidgelinkDatabase =

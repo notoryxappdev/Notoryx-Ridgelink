@@ -29,8 +29,8 @@ android {
         applicationId = "app.ridgelink"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -92,6 +92,7 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":protocol-meshtastic"))
     implementation(project(":protocol-meshcore"))
+    implementation(project(":protocol-reticulum"))
 
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)

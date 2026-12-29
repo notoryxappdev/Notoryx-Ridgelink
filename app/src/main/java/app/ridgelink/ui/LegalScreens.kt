@@ -64,6 +64,8 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
             MeshtasticLinkText("Compatible with Meshtastic® radios over Bluetooth LE, USB serial, and TCP.")
             Text("Also connects to MeshCore companion radios over BLE and USB.")
             Text("Ridgelink can bridge selected channels between the two radio families and download official Meshtastic firmware from GitHub. Firmware flashing can brick a radio.")
+            Text("Reticulum / LXMF, voice notes, wardriving, and APRS are included. APRS transmit stays blocked until a licensed callsign is confirmed.")
+            Text("Ridgelink is not affiliated with the Reticulum project.")
             Text(MESHTASTIC_TRADEMARK_NOTICE)
             Text(MESHTASTIC_AFFILIATION_NOTICE)
             Text("Ridgelink is not affiliated with MeshCore.")

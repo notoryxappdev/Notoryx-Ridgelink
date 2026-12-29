@@ -2,7 +2,7 @@ package app.ridgelink.core.model
 
 /**
  * Radio families Ridgelink can speak. Meshtastic® and MeshCore share the
- * same session surface; Reticulum is reserved for a later phase.
+ * same session surface. Reticulum uses its own identity and LXMF path.
  */
 enum class RadioProtocol {
     MESHTASTIC,
@@ -126,6 +126,7 @@ data class ConversationId(
         fun direct(nodeNum: Long) = ConversationId(ConversationKind.DIRECT, "dm:$nodeNum")
         fun meshCoreChannel(index: Int) = ConversationId(ConversationKind.CHANNEL, "mc:ch:$index")
         fun meshCoreDirect(nodeNum: Long) = ConversationId(ConversationKind.DIRECT, "mc:dm:$nodeNum")
+        fun reticulumDirect(hashHex: String) = ConversationId(ConversationKind.DIRECT, "rn:dm:$hashHex")
     }
 }
 

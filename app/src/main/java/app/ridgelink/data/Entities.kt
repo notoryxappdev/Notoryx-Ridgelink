@@ -67,3 +67,36 @@ data class ConversationReadEntity(
     @androidx.room.PrimaryKey val conversationKey: String,
     val lastReadEpochMs: Long,
 )
+
+@Entity(tableName = "wardrive_points")
+data class WardrivePointEntity(
+    @androidx.room.PrimaryKey val id: String,
+    val sessionId: String,
+    val timestampEpochMs: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val nodeNum: Long,
+    val nodeName: String,
+    val protocol: String,
+    val snr: Float?,
+    val rssi: Int?,
+    val hopsAway: Int?,
+)
+
+@Entity(tableName = "voice_notes")
+data class VoiceNoteEntity(
+    @androidx.room.PrimaryKey val id: String,
+    val fromNode: Long,
+    val outgoing: Boolean,
+    val timestampEpochMs: Long,
+    val sampleRate: Int,
+    val pcm: ByteArray,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is VoiceNoteEntity) return false
+        return id == other.id && pcm.contentEquals(other.pcm)
+    }
+
+    override fun hashCode(): Int = id.hashCode()
+}

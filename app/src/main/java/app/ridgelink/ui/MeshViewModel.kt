@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.ridgelink.RidgelinkApp
+import app.ridgelink.core.aprs.AprsLicense
+import app.ridgelink.core.aprs.AprsPosition
 import app.ridgelink.core.bridge.BridgePair
 import app.ridgelink.core.bridge.BridgeStatus
 import app.ridgelink.core.model.ChatMessage
@@ -14,6 +16,11 @@ import app.ridgelink.core.model.RadioConfigSnapshot
 import app.ridgelink.core.model.RadioDevice
 import app.ridgelink.core.model.RadioProtocol
 import app.ridgelink.core.model.TracerouteResult
+import app.ridgelink.core.wardrive.WardrivePoint
+import app.ridgelink.data.VoiceNoteEntity
+import app.ridgelink.field.ReticulumUiState
+import app.ridgelink.field.VoiceUiState
+import app.ridgelink.field.WardriveUiState
 import app.ridgelink.firmware.FirmwareUiState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -22,12 +29,21 @@ class MeshViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as RidgelinkApp
     private val radio = app.radio
     private val firmware = app.firmware
+    private val field = app.field
 
     val status: StateFlow<ConnectionStatus> = radio.status
     val meshtasticStatus: StateFlow<ConnectionStatus> = radio.meshtasticStatus
     val meshCoreStatus: StateFlow<ConnectionStatus> = radio.meshCoreStatus
     val bridgeStatus: StateFlow<BridgeStatus> = radio.bridgeStatus
     val firmwareState: StateFlow<FirmwareUiState> = firmware.state
+    val reticulum: StateFlow<ReticulumUiState> = field.reticulum
+    val wardrive: StateFlow<WardriveUiState> = field.wardrive
+    val wardrivePoints: StateFlow<List<WardrivePoint>> = field.wardrivePoints
+    val voice: StateFlow<VoiceUiState> = field.voice
+    val voiceNotes: StateFlow<List<VoiceNoteEntity>> = field.voiceNotes
+    val aprsLicense: StateFlow<AprsLicense> = field.aprsLicense
+    val aprsStatus: StateFlow<String> = field.aprsStatus
+    val aprsPositions: StateFlow<List<AprsPosition>> = field.aprsPositions
     val devices = radio.scanner.devices
     val scanning = radio.scanner.scanning
     val usbDevices = radio.usbDevices
@@ -93,4 +109,17 @@ class MeshViewModel(application: Application) : AndroidViewModel(application) {
     fun checkFirmwareRelease() = firmware.checkRelease()
     fun downloadFirmware() = firmware.download()
     fun installFirmware(confirmed: Boolean) = firmware.install(confirmed)
+
+    fun connectSampleReticulum() = field.connectSampleReticulum()
+    fun connectTcpReticulum(host: String) = field.connectTcpReticulum(host)
+    fun disconnectReticulum() = field.disconnectReticulum()
+    fun sendLxmf(destinationHex: String, text: String) = field.sendLxmf(destinationHex, text)
+    fun startWardrive() = field.startWardrive()
+    fun stopWardrive() = field.stopWardrive()
+    fun clearWardrive() = field.clearWardrive()
+    fun recordAndSendVoice() = field.recordAndSendVoice()
+    fun playVoice(note: VoiceNoteEntity) = field.playVoice(note)
+    fun saveAprsLicense(callsign: String, confirmed: Boolean) = field.saveLicense(callsign, confirmed)
+    fun sendAprsPosition() = field.sendAprsPosition()
+    fun sendAprsMessage(to: String, text: String) = field.sendAprsMessage(to, text)
 }

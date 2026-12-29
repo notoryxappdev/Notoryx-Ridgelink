@@ -106,7 +106,8 @@ fun ChatsScreen(viewModel: MeshViewModel, onOpen: (String) -> Unit, onNeedRadio:
 
     Column(Modifier.fillMaxSize()) {
         ConnectionBanner(viewModel)
-        if (status.phase != ConnectionPhase.CONNECTED && channels.isEmpty()) {
+        val reticulumChats = messages.filter { it.conversation.key.startsWith("rn:dm:") }.map { it.conversation.key }.distinct()
+        if (status.phase != ConnectionPhase.CONNECTED && channels.isEmpty() && reticulumChats.isEmpty()) {
             EmptyHint("Connect a radio to load channels and messages.", onNeedRadio)
             return
         }
@@ -123,6 +124,18 @@ fun ChatsScreen(viewModel: MeshViewModel, onOpen: (String) -> Unit, onNeedRadio:
                     meta = last?.let { formatTime(it.timestampEpochMs) } ?: channel.role.name.lowercase(),
                     onClick = { onOpen(key.replace(':', '_')) },
                 )
+            }
+            if (reticulumChats.isNotEmpty()) {
+                item { SectionLabel("Reticulum / LXMF") }
+                items(reticulumChats) { key ->
+                    val last = messages.lastOrNull { it.conversation.key == key }
+                    ChatRow(
+                        title = "LXMF · ${key.substringAfterLast(':').take(12)}",
+                        subtitle = last?.text ?: "",
+                        meta = last?.let { formatTime(it.timestampEpochMs) }.orEmpty(),
+                        onClick = { onOpen(key.replace(':', '_')) },
+                    )
+                }
             }
             item { SectionLabel("Direct messages") }
             if (directs.isEmpty()) {
@@ -169,6 +182,7 @@ fun ConversationScreen(viewModel: MeshViewModel, conversationKey: String, onBack
             val num = key.substringAfterLast(':').toLongOrNull() ?: 0L
             nodes.firstOrNull { it.nodeNum == num }?.displayName ?: nodeIdHex(num)
         }
+        key.startsWith("rn:dm:") -> "LXMF · ${key.substringAfterLast(':').take(12)}"
         else -> "Chat"
     }
 
@@ -225,6 +239,8 @@ fun ConversationScreen(viewModel: MeshViewModel, conversationKey: String, onBack
                             viewModel.sendDirect(key.substringAfterLast(':').toLong(), text, meshCore = true)
                         } else if (key.startsWith("dm:")) {
                             viewModel.sendDirect(key.substringAfterLast(':').toLong(), text)
+                        } else if (key.startsWith("rn:dm:")) {
+                            viewModel.sendLxmf(key.substringAfterLast(':'), text)
                         }
                         draft = ""
                     },
@@ -325,12 +341,14 @@ fun NodeDetailScreen(
 @Composable
 fun MapScreen(viewModel: MeshViewModel) {
     val nodes by viewModel.nodes.collectAsStateWithLifecycle()
+    val wardrivePoints by viewModel.wardrivePoints.collectAsStateWithLifecycle()
+    val aprsPositions by viewModel.aprsPositions.collectAsStateWithLifecycle()
     val positioned = nodes.filter { it.position != null }
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         ConnectionBanner(viewModel)
         Text(
-            "${positioned.size} nodes with a known position",
+            "${positioned.size} nodes · ${wardrivePoints.size} wardrive points · ${aprsPositions.size} APRS",
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelLarge,
         )
@@ -351,6 +369,20 @@ fun MapScreen(viewModel: MeshViewModel) {
             },
             update = { map ->
                 map.overlays.removeAll { it is Marker }
+                wardrivePoints.take(200).forEach { point ->
+                    val marker = Marker(map)
+                    marker.position = GeoPoint(point.observer.latitude, point.observer.longitude)
+                    marker.title = "Wardrive · ${point.nodeName}"
+                    marker.snippet = point.snr?.let { "SNR %.1f".format(it) }
+                    map.overlays.add(marker)
+                }
+                aprsPositions.forEach { position ->
+                    val marker = Marker(map)
+                    marker.position = GeoPoint(position.point.latitude, position.point.longitude)
+                    marker.title = "APRS · ${position.callsign}"
+                    marker.snippet = position.comment
+                    map.overlays.add(marker)
+                }
                 positioned.forEach { node ->
                     val pos = node.position ?: return@forEach
                     val marker = Marker(map)
@@ -401,6 +433,7 @@ fun RadioScreen(
     onOpenAbout: () -> Unit,
     onOpenBridge: () -> Unit = {},
     onOpenFirmware: () -> Unit = {},
+    onOpenField: () -> Unit = {},
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val devices by viewModel.devices.collectAsStateWithLifecycle()
@@ -502,6 +535,7 @@ fun RadioScreen(
                 Text(bridge.lastEvent, style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = onOpenBridge) { Text("Open bridge") }
                 OutlinedButton(onClick = onOpenFirmware) { Text("Firmware update") }
+                OutlinedButton(onClick = onOpenField) { Text("Field tools") }
             }
         }
         if (meshCoreStatus.phase == ConnectionPhase.CONNECTED) {

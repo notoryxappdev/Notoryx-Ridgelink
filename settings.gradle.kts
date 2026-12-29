@@ -21,4 +21,5 @@ rootProject.name = "Ridgelink"
 include(":core")
 include(":protocol-meshtastic")
 include(":protocol-meshcore")
+include(":protocol-reticulum")
 include(":app")

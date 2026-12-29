@@ -62,6 +62,30 @@ object MeshCodec {
         return MeshProtos.ToRadio.newBuilder().setPacket(packet).build()
     }
 
+    fun binaryPacket(
+        from: Int,
+        to: Int,
+        channel: Int,
+        payload: ByteArray,
+        packetId: Int,
+        hopLimit: Int = 3,
+    ): MeshProtos.ToRadio {
+        val data = MeshProtos.Data.newBuilder()
+            .setPortnum(Portnums.PortNum.PRIVATE_APP)
+            .setPayload(ByteString.copyFrom(payload))
+            .build()
+        val packet = MeshProtos.MeshPacket.newBuilder()
+            .setFrom(from)
+            .setTo(to)
+            .setChannel(channel)
+            .setDecoded(data)
+            .setId(packetId)
+            .setHopLimit(hopLimit)
+            .setWantAck(false)
+            .build()
+        return MeshProtos.ToRadio.newBuilder().setPacket(packet).build()
+    }
+
     fun adminPacket(
         from: Int,
         to: Int,

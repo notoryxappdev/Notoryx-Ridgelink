@@ -82,6 +82,21 @@ Status: Ridgelink implements the public MeshCore companion protocol.
 Ridgelink does not vendor MeshCore firmware. MeshCore firmware itself remains
 MIT-licensed upstream.
 
+Reticulum and LXMF
+------------------
+Project: https://reticulum.network
+License: Reticulum License (upstream Reticulum Network Stack)
+Status: Ridgelink implements the public Reticulum packet layout, HDLC TCP
+framing, and LXMF message packing. Ridgelink does not vendor RNS or LXMF.
+
+Bouncy Castle
+-------------
+Project: https://www.bouncycastle.org
+Artifact: org.bouncycastle:bcprov-jdk18on:1.78.1
+License: MIT
+Copyright: Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc.
+Status: Used for Reticulum X25519 and Ed25519 identity operations.
+
 Build tools
 -----------
 Android Gradle Plugin, Gradle, and the Paparazzi screenshot library are used

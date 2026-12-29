@@ -142,6 +142,21 @@ class SampleRadio(
             }
             Portnums.PortNum.TRACEROUTE_APP -> emitTraceroute(packet)
             Portnums.PortNum.ADMIN_APP -> handleAdmin(packet)
+            Portnums.PortNum.PRIVATE_APP -> {
+                delay(20)
+                emit(
+                    fromRadio {
+                        this.packet = MeshProtos.MeshPacket.newBuilder()
+                            .setFrom(0xA11CE001.toInt())
+                            .setTo(packet.to)
+                            .setChannel(packet.channel)
+                            .setDecoded(packet.decoded)
+                            .setId(packet.id + 17)
+                            .setRxTime((System.currentTimeMillis() / 1000).toInt())
+                            .build()
+                    },
+                )
+            }
             else -> Unit
         }
     }

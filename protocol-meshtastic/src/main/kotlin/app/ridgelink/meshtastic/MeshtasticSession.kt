@@ -114,6 +114,22 @@ class MeshtasticSession(
         return packetId
     }
 
+    suspend fun sendBinary(toNode: Long, channelIndex: Int, payload: ByteArray): Long {
+        val from = _myNodeNum.value ?: error("Radio is not ready")
+        val packetId = nextPacketId()
+        send(
+            MeshCodec.binaryPacket(
+                from = from.toInt(),
+                to = toNode.toInt(),
+                channel = channelIndex,
+                payload = payload,
+                packetId = packetId.toInt(),
+                hopLimit = _config.value.hopLimit.coerceAtLeast(1),
+            ),
+        )
+        return packetId
+    }
+
     suspend fun setOwner(longName: String, shortName: String) {
         val me = _myNodeNum.value ?: error("Radio is not ready")
         val admin = MeshCodec.setOwner(longName, shortName, sessionPasskey)
@@ -386,6 +402,17 @@ class MeshtasticSession(
             Portnums.PortNum.ADMIN_APP -> ingestAdmin(decoded.payload)
             Portnums.PortNum.ROUTING_APP -> ingestRouting(packet)
             Portnums.PortNum.TRACEROUTE_APP -> ingestTraceroute(packet)
+            Portnums.PortNum.PRIVATE_APP -> {
+                _events.emit(
+                    MeshEvent.BinaryReceived(
+                        packetId = MeshMapper.unsigned(packet.id),
+                        fromNode = from,
+                        toNode = to,
+                        channelIndex = packet.channel,
+                        payload = decoded.payload.toByteArray(),
+                    ),
+                )
+            }
             else -> Unit
         }
     }

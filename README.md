@@ -2,7 +2,7 @@
 
 Ridgelink is an original Android mesh-radio client for [Meshtastic®](https://meshtastic.org) LoRa radios and MeshCore companion radios.
 
-Phase 3 talks to Meshtastic® radios over Bluetooth LE, USB serial, and TCP port 4403, using the public PhoneAPI and the published [`meshtastic/protobufs`](https://github.com/meshtastic/protobufs) definitions. MeshCore companion radios connect over BLE and USB using the public companion protocol. Both radios can stay connected so selected channels can be bridged.
+Phase 4 talks to Meshtastic® radios over Bluetooth LE, USB serial, and TCP port 4403, using the public PhoneAPI and the published [`meshtastic/protobufs`](https://github.com/meshtastic/protobufs) definitions. MeshCore companion radios connect over BLE and USB using the public companion protocol. Both radios can stay connected so selected channels can be bridged.
 
 Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.
 
@@ -20,7 +20,7 @@ Compose preview renders of the Phase 1 screens with sample-mesh data. The live M
 | --- | --- |
 | ![Map](docs/screenshots/map.png) | ![Radio](docs/screenshots/radio.png) |
 
-## Features (Phase 3)
+## Features (Phase 4)
 
 - Scan for Meshtastic® radios over Bluetooth LE (service `6ba1b218-15a8-461f-9fa8-5dcae273eafd`)
 - Scan for MeshCore companion radios over Bluetooth LE (UART service `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`)
@@ -43,6 +43,10 @@ Compose preview renders of the Phase 1 screens with sample-mesh data. The live M
 - Channel bridge with pair picker, sender-name prefix, duplicate protection, loop protection, and a bridge status screen
 - Firmware update for supported boards: Meshtastic® BLE OTA when the board supports it, USB esptool-style flashing for ESP32, and UF2 guidance for nRF52/RP2040
 - Board detection from radio metadata, downloads from official [`meshtastic/firmware`](https://github.com/meshtastic/firmware/releases) GitHub releases, and a confirmation warning before flashing
+- Reticulum identity, sample and TCP interfaces, and LXMF messaging
+- Short voice notes over LoRa using IMA ADPCM fragments on the Meshtastic® private app port
+- Wardriving logs of heard nodes with GPS, plus coverage points on the map
+- APRS receive and map display, with a license and callsign gate before any APRS transmit
 
 ## Architecture
 
@@ -51,7 +55,8 @@ Compose preview renders of the Phase 1 screens with sample-mesh data. The live M
 | `:core` | Domain models, stream framing (`0x94 0xC3`), transport interfaces, public BLE UUIDs, channel bridge, firmware catalog and flash framing |
 | `:protocol-meshtastic` | Vendored Meshtastic® protobufs, PhoneAPI codec, session/handshake, sample radio, channel share URLs, BLE OTA reboot request |
 | `:protocol-meshcore` | MeshCore companion codec, session, USB framing, sample companion |
-| `:app` | Compose UI, BLE/USB/TCP transports, Room database, foreground service, notifications, bridge UI, firmware download and flash flows |
+| `:protocol-reticulum` | Original Reticulum packet/HDLC codec, identity, LXMF packing, sample peer, TCP interface |
+| `:app` | Compose UI, BLE/USB/TCP transports, Room database, foreground service, notifications, bridge UI, firmware download and flash flows, field tools |
 
 USB serial and TCP reuse `StreamFramer` for Meshtastic®. MeshCore USB uses the public `<` / `>` length-prefixed companion framing.
 
@@ -110,18 +115,19 @@ The public OpenStreetMap tile service is donation-funded and best-effort. A prod
 
 ## Roadmap
 
-**Phase 3 — bridging and firmware** (this release)
+**Phase 3 — bridging and firmware**
 - Bridge selected channels between Meshtastic® and MeshCore
 - Firmware download and install for supported boards
 
-**Phase 4 — field tools**
+**Phase 4 — field tools** (this release)
 - Reticulum / LXMF
 - Voice notes over LoRa
 - Wardriving and coverage logs
 - APRS for licensed operators
 
 **Phase 5 — other clients**
-- Desktop (Compose) and web clients sharing `:core` and the protocol modules
+- Desktop (Compose) client sharing `:core` and the protocol modules
+- Optional later web client on the same core, not a publication of this Android app as a website
 
 ## License
 
@@ -130,6 +136,8 @@ Ridgelink application code is licensed under the **GNU General Public License v3
 Vendored Meshtastic® protobuf definitions remain under GPL-3.0 as published in [`meshtastic/protobufs`](https://github.com/meshtastic/protobufs). Other libraries and map data are listed in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 
 Ridgelink is not affiliated with MeshCore.
+
+Ridgelink is not affiliated with the Reticulum project.
 
 Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.
 
