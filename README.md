@@ -59,9 +59,13 @@ app/build/outputs/apk/debug/app-debug.apk
 
 The debug build uses application id `app.ridgelink.debug`.
 
+Release signing is optional. Copy `keystore.properties.example` to `keystore.properties` (gitignored) or set `RIDGELINK_KEYSTORE`, `RIDGELINK_KEYSTORE_PASSWORD`, `RIDGELINK_KEY_ALIAS`, and `RIDGELINK_KEY_PASSWORD`. Without those values, `assembleRelease` stays unsigned. Preview APKs published so far are debug-signed.
+
 ## Install the APK
 
-1. Copy `app-debug.apk` to the phone, or run `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+Preview builds are published at [Notoryx-Ridgelink-Releases](https://github.com/notoryxappdev/Notoryx-Ridgelink-Releases/releases).
+
+1. Download `Ridgelink-v0.1.0.apk` from the latest preview release, or install a local debug build with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 2. Allow installs from the file manager or browser if Android asks.
 3. Open **Ridgelink**.
 4. Grant Bluetooth permissions.

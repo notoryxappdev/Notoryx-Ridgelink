@@ -1,9 +1,24 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     kotlin("android")
     kotlin("plugin.compose")
     id("com.google.devtools.ksp")
     id("app.cash.paparazzi") version "1.3.4"
+}
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { stream -> keystoreProperties.load(stream) }
+}
+
+fun signingValue(envName: String, propertyName: String): String? {
+    val fromEnv = System.getenv(envName)
+    if (!fromEnv.isNullOrBlank()) return fromEnv
+    val fromFile = keystoreProperties.getProperty(propertyName)
+    return fromFile?.takeIf { value -> value.isNotBlank() }
 }
 
 android {
@@ -19,6 +34,21 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            val storePath = signingValue("RIDGELINK_KEYSTORE", "storeFile")
+            val storePass = signingValue("RIDGELINK_KEYSTORE_PASSWORD", "storePassword")
+            val alias = signingValue("RIDGELINK_KEY_ALIAS", "keyAlias")
+            val keyPass = signingValue("RIDGELINK_KEY_PASSWORD", "keyPassword")
+            if (storePath != null && storePass != null && alias != null && keyPass != null) {
+                storeFile = rootProject.file(storePath)
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -26,6 +56,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
         }
         debug {
             applicationIdSuffix = ".debug"
