@@ -1,0 +1,162 @@
+package app.ridgelink.core.model
+
+/**
+ * Radio families Ridgelink can speak. Phase 1 implements Meshtastic only;
+ * later phases add MeshCore and Reticulum behind the same session surface.
+ */
+enum class RadioProtocol {
+    MESHTASTIC,
+    MESHCORE,
+    RETICULUM,
+}
+
+enum class ConnectionPhase {
+    DISCONNECTED,
+    SCANNING,
+    CONNECTING,
+    HANDSHAKING,
+    CONNECTED,
+    RECONNECTING,
+    ERROR,
+}
+
+data class RadioDevice(
+    val address: String,
+    val name: String,
+    val rssi: Int? = null,
+    val protocol: RadioProtocol = RadioProtocol.MESHTASTIC,
+    val bonded: Boolean = false,
+)
+
+data class ConnectionStatus(
+    val phase: ConnectionPhase = ConnectionPhase.DISCONNECTED,
+    val device: RadioDevice? = null,
+    val message: String = "Not connected",
+    val firmwareVersion: String? = null,
+    val hardwareModel: String? = null,
+    val myNodeNum: Long? = null,
+)
+
+data class GeoPoint(
+    val latitude: Double,
+    val longitude: Double,
+    val altitudeMeters: Int? = null,
+)
+
+data class MeshNode(
+    val nodeNum: Long,
+    val userId: String,
+    val longName: String,
+    val shortName: String,
+    val lastHeardEpochSec: Long?,
+    val snr: Float?,
+    val rssi: Int?,
+    val batteryPercent: Int?,
+    val voltage: Float?,
+    val hopsAway: Int?,
+    val position: GeoPoint?,
+    val viaMqtt: Boolean = false,
+    val isFavorite: Boolean = false,
+    val isLocal: Boolean = false,
+    val hardwareModel: String? = null,
+) {
+    val displayName: String
+        get() = longName.ifBlank { shortName.ifBlank { userId.ifBlank { nodeIdHex(nodeNum) } } }
+}
+
+data class MeshChannel(
+    val index: Int,
+    val name: String,
+    val role: ChannelRole,
+    val psk: ByteArray = ByteArray(0),
+    val uplinkEnabled: Boolean = false,
+    val downlinkEnabled: Boolean = false,
+) {
+    val displayName: String
+        get() = when {
+            name.isNotBlank() -> name
+            role == ChannelRole.PRIMARY -> "Primary"
+            else -> "Channel $index"
+        }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MeshChannel) return false
+        return index == other.index &&
+            name == other.name &&
+            role == other.role &&
+            psk.contentEquals(other.psk) &&
+            uplinkEnabled == other.uplinkEnabled &&
+            downlinkEnabled == other.downlinkEnabled
+    }
+
+    override fun hashCode(): Int {
+        var result = index
+        result = 31 * result + name.hashCode()
+        result = 31 * result + role.hashCode()
+        result = 31 * result + psk.contentHashCode()
+        result = 31 * result + uplinkEnabled.hashCode()
+        result = 31 * result + downlinkEnabled.hashCode()
+        return result
+    }
+}
+
+enum class ChannelRole {
+    DISABLED,
+    PRIMARY,
+    SECONDARY,
+}
+
+enum class ConversationKind {
+    CHANNEL,
+    DIRECT,
+}
+
+data class ConversationId(
+    val kind: ConversationKind,
+    val key: String,
+) {
+    companion object {
+        fun channel(index: Int) = ConversationId(ConversationKind.CHANNEL, "ch:$index")
+        fun direct(nodeNum: Long) = ConversationId(ConversationKind.DIRECT, "dm:$nodeNum")
+    }
+}
+
+enum class MessageStatus {
+    QUEUED,
+    SENT,
+    DELIVERED,
+    FAILED,
+    RECEIVED,
+}
+
+data class ChatMessage(
+    val id: String,
+    val conversation: ConversationId,
+    val fromNode: Long,
+    val toNode: Long,
+    val channelIndex: Int,
+    val text: String,
+    val timestampEpochMs: Long,
+    val outgoing: Boolean,
+    val status: MessageStatus,
+    val snr: Float? = null,
+    val packetId: Long? = null,
+)
+
+data class RadioConfigSnapshot(
+    val ownerLongName: String = "",
+    val ownerShortName: String = "",
+    val regionCode: String = "UNSET",
+    val regionNumber: Int = 0,
+    val modemPreset: String = "LONG_FAST",
+    val modemPresetNumber: Int = 0,
+    val hopLimit: Int = 3,
+    val txPower: Int = 0,
+    val usePreset: Boolean = true,
+    val channels: List<MeshChannel> = emptyList(),
+)
+
+fun nodeIdHex(nodeNum: Long): String = "!%08x".format(nodeNum and 0xFFFF_FFFFL)
+
+fun broadcastNodeNum(): Long = 0xFFFF_FFFFL

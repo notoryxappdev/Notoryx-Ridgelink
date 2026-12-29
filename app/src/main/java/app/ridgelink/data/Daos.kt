@@ -1,0 +1,57 @@
+package app.ridgelink.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface NodeDao {
+    @Query("SELECT * FROM nodes ORDER BY isLocal DESC, lastHeardEpochSec DESC")
+    fun observeAll(): Flow<List<NodeEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(node: NodeEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(nodes: List<NodeEntity>)
+
+    @Query("DELETE FROM nodes")
+    suspend fun clear()
+}
+
+@Dao
+interface MessageDao {
+    @Query("SELECT * FROM messages ORDER BY timestampEpochMs ASC")
+    fun observeAll(): Flow<List<MessageEntity>>
+
+    @Query("SELECT * FROM messages WHERE conversationKey = :key ORDER BY timestampEpochMs ASC")
+    fun observeConversation(key: String): Flow<List<MessageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(message: MessageEntity)
+
+    @Query("UPDATE messages SET status = :status WHERE packetId = :packetId")
+    suspend fun updateStatus(packetId: Long, status: String)
+
+    @Query("SELECT conversationKey, MAX(timestampEpochMs) AS lastTs FROM messages GROUP BY conversationKey")
+    fun observeConversationKeys(): Flow<List<ConversationPreview>>
+}
+
+data class ConversationPreview(
+    val conversationKey: String,
+    val lastTs: Long,
+)
+
+@Dao
+interface ChannelDao {
+    @Query("SELECT * FROM channels ORDER BY `index` ASC")
+    fun observeAll(): Flow<List<ChannelEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(channel: ChannelEntity)
+
+    @Query("DELETE FROM channels")
+    suspend fun clear()
+}

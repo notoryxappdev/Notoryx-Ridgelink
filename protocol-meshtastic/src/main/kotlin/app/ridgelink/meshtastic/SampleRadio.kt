@@ -1,0 +1,341 @@
+package app.ridgelink.meshtastic
+
+import app.ridgelink.core.transport.RadioTransport
+import app.ridgelink.core.transport.TransportKind
+import app.ridgelink.core.transport.TransportState
+import com.google.protobuf.ByteString
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import org.meshtastic.proto.AdminProtos
+import org.meshtastic.proto.ChannelProtos
+import org.meshtastic.proto.ConfigProtos
+import org.meshtastic.proto.MeshProtos
+import org.meshtastic.proto.Portnums
+import org.meshtastic.proto.TelemetryProtos
+
+/**
+ * In-process Meshtastic radio used for UI demos, screenshots, and handshake tests.
+ * Speaks the same ToRadio/FromRadio envelopes as a real device.
+ */
+class SampleRadio(
+    private val scope: CoroutineScope,
+) : RadioTransport {
+    override val kind: TransportKind = TransportKind.SAMPLE
+    private val _state = MutableStateFlow(TransportState.IDLE)
+    override val state: StateFlow<TransportState> = _state.asStateFlow()
+    private val incomingChannel = Channel<ByteArray>(Channel.UNLIMITED)
+    override val incoming: Flow<ByteArray> = incomingChannel.receiveAsFlow()
+
+    private val myNodeNum = 0x51D6E001
+    private var ownerLong = "Ridgelink Demo"
+    private var ownerShort = "RDGE"
+    private var region = ConfigProtos.Config.LoRaConfig.RegionCode.US
+    private var preset = ConfigProtos.Config.LoRaConfig.ModemPreset.LONG_FAST
+    private var hopLimit = 3
+    private val passkey = byteArrayOf(0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88.toByte())
+
+    override suspend fun connect() {
+        _state.value = TransportState.CONNECTING
+        delay(150)
+        _state.value = TransportState.CONNECTED
+    }
+
+    override suspend fun disconnect() {
+        _state.value = TransportState.IDLE
+    }
+
+    override suspend fun write(payload: ByteArray) {
+        val toRadio = MeshCodec.decodeToRadio(payload)
+        when {
+            toRadio.wantConfigId == MeshCodec.CONFIG_NONCE -> emitStage1()
+            toRadio.wantConfigId == MeshCodec.NODE_INFO_NONCE -> emitStage2()
+            toRadio.hasHeartbeat() -> Unit
+            toRadio.hasPacket() -> handlePacket(toRadio.packet)
+            toRadio.disconnect -> disconnect()
+        }
+    }
+
+    private suspend fun emitStage1() {
+        emit(fromRadio { myInfo = myInfo() })
+        emit(fromRadio { metadata = metadata() })
+        emit(fromRadio { nodeInfo = localNode() })
+        emit(fromRadio { channel = primaryChannel() })
+        emit(fromRadio { channel = secondaryChannel() })
+        emit(fromRadio { config = loraConfigMessage() })
+        emit(fromRadio { configCompleteId = MeshCodec.CONFIG_NONCE })
+    }
+
+    private suspend fun emitStage2() {
+        emit(fromRadio { myInfo = myInfo() })
+        emit(fromRadio { nodeInfo = localNode() })
+        samplePeers().forEach { emit(fromRadio { nodeInfo = it }) }
+        emit(fromRadio { configCompleteId = MeshCodec.NODE_INFO_NONCE })
+        delay(80)
+        emitIncomingText(
+            from = 0xA11CE001.toInt(),
+            to = MeshCodec.BROADCAST,
+            channel = 0,
+            text = "Ridge net is up. Anyone copy?",
+            packetId = 1001,
+        )
+        emitIncomingText(
+            from = 0xB0B00002.toInt(),
+            to = myNodeNum,
+            channel = 0,
+            text = "Direct check from Overlook.",
+            packetId = 1002,
+        )
+    }
+
+    private suspend fun handlePacket(packet: MeshProtos.MeshPacket) {
+        if (!packet.hasDecoded()) return
+        when (packet.decoded.portnum) {
+            Portnums.PortNum.TEXT_MESSAGE_APP -> {
+                delay(40)
+                emit(
+                    fromRadio {
+                        this.packet = MeshProtos.MeshPacket.newBuilder()
+                            .setFrom(myNodeNum)
+                            .setTo(packet.to)
+                            .setChannel(packet.channel)
+                            .setDecoded(packet.decoded)
+                            .setId(packet.id)
+                            .setRxTime((System.currentTimeMillis() / 1000).toInt())
+                            .build()
+                    },
+                )
+                emitRoutingAck(packet)
+            }
+            Portnums.PortNum.ADMIN_APP -> handleAdmin(packet)
+            else -> Unit
+        }
+    }
+
+    private suspend fun handleAdmin(packet: MeshProtos.MeshPacket) {
+        val admin = MeshCodec.decodeAdmin(packet.decoded.payload)
+        when {
+            admin.getOwnerRequest -> {
+                val user = MeshProtos.User.newBuilder()
+                    .setId("!%08x".format(myNodeNum))
+                    .setLongName(ownerLong)
+                    .setShortName(ownerShort)
+                    .build()
+                val response = AdminProtos.AdminMessage.newBuilder()
+                    .setGetOwnerResponse(user)
+                    .setSessionPasskey(ByteString.copyFrom(passkey))
+                    .build()
+                emitAdmin(response, packet.id)
+            }
+            admin.hasSetOwner() -> {
+                ownerLong = admin.setOwner.longName
+                ownerShort = admin.setOwner.shortName
+            }
+            admin.hasSetConfig() && admin.setConfig.hasLora() -> {
+                region = admin.setConfig.lora.region
+                preset = admin.setConfig.lora.modemPreset
+                hopLimit = admin.setConfig.lora.hopLimit
+            }
+            admin.hasSetChannel() -> Unit
+        }
+    }
+
+    private suspend fun emitAdmin(admin: AdminProtos.AdminMessage, requestId: Int) {
+        val data = MeshProtos.Data.newBuilder()
+            .setPortnum(Portnums.PortNum.ADMIN_APP)
+            .setPayload(admin.toByteString())
+            .setRequestId(requestId)
+            .build()
+        emit(
+            fromRadio {
+                packet = MeshProtos.MeshPacket.newBuilder()
+                    .setFrom(myNodeNum)
+                    .setTo(myNodeNum)
+                    .setDecoded(data)
+                    .setId(requestId + 17)
+                    .build()
+            },
+        )
+    }
+
+    private suspend fun emitRoutingAck(original: MeshProtos.MeshPacket) {
+        val routing = MeshProtos.Routing.newBuilder()
+            .setErrorReason(MeshProtos.Routing.Error.NONE)
+            .build()
+        val data = MeshProtos.Data.newBuilder()
+            .setPortnum(Portnums.PortNum.ROUTING_APP)
+            .setPayload(routing.toByteString())
+            .setRequestId(original.id)
+            .build()
+        emit(
+            fromRadio {
+                packet = MeshProtos.MeshPacket.newBuilder()
+                    .setFrom(original.to)
+                    .setTo(myNodeNum)
+                    .setDecoded(data)
+                    .setId(original.id + 3)
+                    .build()
+            },
+        )
+    }
+
+    private suspend fun emitIncomingText(
+        from: Int,
+        to: Int,
+        channel: Int,
+        text: String,
+        packetId: Int,
+    ) {
+        val data = MeshProtos.Data.newBuilder()
+            .setPortnum(Portnums.PortNum.TEXT_MESSAGE_APP)
+            .setPayload(ByteString.copyFromUtf8(text))
+            .build()
+        emit(
+            fromRadio {
+                packet = MeshProtos.MeshPacket.newBuilder()
+                    .setFrom(from)
+                    .setTo(to)
+                    .setChannel(channel)
+                    .setDecoded(data)
+                    .setId(packetId)
+                    .setRxTime((System.currentTimeMillis() / 1000).toInt())
+                    .setRxSnr(6.5f)
+                    .setRxRssi(-92)
+                    .setHopLimit(2)
+                    .setHopStart(3)
+                    .build()
+            },
+        )
+    }
+
+    private fun myInfo(): MeshProtos.MyNodeInfo =
+        MeshProtos.MyNodeInfo.newBuilder()
+            .setMyNodeNum(myNodeNum)
+            .setNodedbCount(4)
+            .setMinAppVersion(30200)
+            .build()
+
+    private fun metadata(): MeshProtos.DeviceMetadata =
+        MeshProtos.DeviceMetadata.newBuilder()
+            .setFirmwareVersion("2.6.11.sample")
+            .setHwModel(MeshProtos.HardwareModel.HELTEC_V3)
+            .setRole(ConfigProtos.Config.DeviceConfig.Role.CLIENT)
+            .build()
+
+    private fun localNode(): MeshProtos.NodeInfo = node(
+        num = myNodeNum,
+        longName = ownerLong,
+        shortName = ownerShort,
+        lat = 44.9537,
+        lon = -93.0900,
+        snr = 0f,
+        battery = 86,
+        lastHeard = nowSec(),
+        hops = 0,
+    )
+
+    private fun samplePeers(): List<MeshProtos.NodeInfo> = listOf(
+        node(0xA11CE001.toInt(), "West 7th Relay", "W7TH", 44.9412, -93.1184, 8.25f, 74, nowSec() - 40, 0),
+        node(0xB0B00002.toInt(), "Overlook", "OVER", 44.9688, -93.0711, 4.5f, 51, nowSec() - 180, 1),
+        node(0xC0FFEE03.toInt(), "River Gauge", "RIVR", 44.9340, -93.0855, -2.0f, 19, nowSec() - 900, 2),
+        node(0xD00D0004.toInt(), "No Fix Yet", "NFIX", null, null, 1.0f, 63, nowSec() - 30, 1),
+    )
+
+    private fun node(
+        num: Int,
+        longName: String,
+        shortName: String,
+        lat: Double?,
+        lon: Double?,
+        snr: Float,
+        battery: Int,
+        lastHeard: Int,
+        hops: Int,
+    ): MeshProtos.NodeInfo {
+        val user = MeshProtos.User.newBuilder()
+            .setId("!%08x".format(num))
+            .setLongName(longName)
+            .setShortName(shortName)
+            .setHwModel(MeshProtos.HardwareModel.HELTEC_V3)
+            .build()
+        val metrics = TelemetryProtos.DeviceMetrics.newBuilder()
+            .setBatteryLevel(battery)
+            .setVoltage(3.7f + battery / 200f)
+            .build()
+        val builder = MeshProtos.NodeInfo.newBuilder()
+            .setNum(num)
+            .setUser(user)
+            .setSnr(snr)
+            .setLastHeard(lastHeard)
+            .setDeviceMetrics(metrics)
+            .setHopsAway(hops)
+        if (lat != null && lon != null) {
+            builder.position = MeshProtos.Position.newBuilder()
+                .setLatitudeI((lat * 1e7).toInt())
+                .setLongitudeI((lon * 1e7).toInt())
+                .setAltitude(250)
+                .build()
+        }
+        return builder.build()
+    }
+
+    private fun primaryChannel(): ChannelProtos.Channel =
+        ChannelProtos.Channel.newBuilder()
+            .setIndex(0)
+            .setRole(ChannelProtos.Channel.Role.PRIMARY)
+            .setSettings(
+                ChannelProtos.ChannelSettings.newBuilder()
+                    .setName("LongFast")
+                    .setPsk(ByteString.copyFrom(byteArrayOf(1)))
+                    .build(),
+            )
+            .build()
+
+    private fun secondaryChannel(): ChannelProtos.Channel =
+        ChannelProtos.Channel.newBuilder()
+            .setIndex(1)
+            .setRole(ChannelProtos.Channel.Role.SECONDARY)
+            .setSettings(
+                ChannelProtos.ChannelSettings.newBuilder()
+                    .setName("RidgeOps")
+                    .setPsk(ByteString.copyFrom(ByteArray(16) { (it + 3).toByte() }))
+                    .build(),
+            )
+            .build()
+
+    private fun loraConfigMessage(): ConfigProtos.Config =
+        ConfigProtos.Config.newBuilder()
+            .setLora(
+                ConfigProtos.Config.LoRaConfig.newBuilder()
+                    .setUsePreset(true)
+                    .setModemPreset(preset)
+                    .setRegion(region)
+                    .setHopLimit(hopLimit)
+                    .setTxPower(0)
+                    .build(),
+            )
+            .build()
+
+    private suspend fun emit(msg: MeshProtos.FromRadio) {
+        incomingChannel.send(MeshCodec.encodeFromRadio(msg))
+    }
+
+    private fun fromRadio(block: MeshProtos.FromRadio.Builder.() -> Unit): MeshProtos.FromRadio =
+        MeshProtos.FromRadio.newBuilder().apply(block).build()
+
+    private fun nowSec(): Int = (System.currentTimeMillis() / 1000).toInt()
+
+    fun startHeartbeatSimulation() {
+        scope.launch {
+            while (_state.value == TransportState.CONNECTED) {
+                delay(15_000)
+            }
+        }
+    }
+}

@@ -1,0 +1,8 @@
+This module vendors protocol buffer definitions from
+https://github.com/meshtastic/protobufs
+
+Those files are Copyright Meshtastic LLC and contributors and are
+licensed under the GNU General Public License v3.0.
+
+google/protobuf/descriptor.proto is from the Protocol Buffers project
+and is licensed under the BSD-3-Clause license.
