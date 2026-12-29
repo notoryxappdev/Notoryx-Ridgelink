@@ -5,6 +5,7 @@ import org.meshtastic.proto.MeshProtos
 import org.meshtastic.proto.Portnums
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class MeshCodecTest {
@@ -40,6 +41,17 @@ class MeshCodecTest {
         assertEquals("hello mesh", MeshCodec.utf8(packet.decoded.payload))
         assertEquals(99, packet.id)
         assertTrue(packet.wantAck)
+    }
+
+    @Test
+    fun redactorReplacesTextPayload() {
+        val encoded = MeshCodec.encodeToRadio(
+            MeshCodec.textPacket(1, MeshCodec.BROADCAST, 0, "secret text", 7),
+        )
+        val redacted = MeshtasticFrameRedactor.redact(encoded)
+        val decoded = MeshCodec.decodeToRadio(redacted)
+        assertEquals("[redacted]", MeshCodec.utf8(decoded.packet.decoded.payload))
+        assertFalse(MeshCodec.utf8(decoded.packet.decoded.payload).contains("secret"))
     }
 
     @Test

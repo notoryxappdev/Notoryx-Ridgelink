@@ -3,6 +3,9 @@ package app.ridgelink.desktop
 import app.ridgelink.core.bridge.BridgePair
 import app.ridgelink.core.bridge.BridgeStatus
 import app.ridgelink.core.bridge.ChannelBridge
+import app.ridgelink.core.debug.DebugLog
+import app.ridgelink.core.debug.DebugMeta
+import app.ridgelink.core.debug.LoggingRadioTransport
 import app.ridgelink.core.model.ChatMessage
 import app.ridgelink.core.model.ConnectionPhase
 import app.ridgelink.core.model.ConnectionStatus
@@ -20,10 +23,12 @@ import app.ridgelink.core.transport.StreamRadioTransport
 import app.ridgelink.core.transport.TcpBytePipe
 import app.ridgelink.core.transport.TransportKind
 import app.ridgelink.meshcore.MeshCoreEvent
+import app.ridgelink.meshcore.MeshCoreFrameRedactor
 import app.ridgelink.meshcore.MeshCoreSession
 import app.ridgelink.meshcore.MeshCoreUsbTransport
 import app.ridgelink.meshcore.SampleCompanion
 import app.ridgelink.meshtastic.MeshEvent
+import app.ridgelink.meshtastic.MeshtasticFrameRedactor
 import app.ridgelink.meshtastic.MeshtasticSession
 import app.ridgelink.meshtastic.SampleRadio
 import kotlinx.coroutines.CoroutineScope
@@ -34,13 +39,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
+
+const val DESKTOP_APP_VERSION = "0.5.0"
 
 class DesktopController(
     private val scope: CoroutineScope,
+    debugDirectory: File = File(System.getProperty("user.home"), ".ridgelink/debug-log"),
 ) {
     private val firmware = DesktopFirmware()
     private val bridge = ChannelBridge()
+    private val debugLog = DebugLog(debugDirectory)
 
     private val _status = MutableStateFlow(ConnectionStatus())
     val status: StateFlow<ConnectionStatus> = _status.asStateFlow()
@@ -107,11 +117,21 @@ class DesktopController(
     }
 
     fun connectSampleMeshtastic() {
-        scope.launch { connectMeshtastic(SampleRadio(scope), RadioDevice("sample-mesh", "Sample mesh", protocol = RadioProtocol.MESHTASTIC, link = "SAMPLE")) }
+        scope.launch {
+            connectMeshtastic(
+                SampleRadio(scope),
+                RadioDevice("sample-mesh", "Sample mesh", protocol = RadioProtocol.MESHTASTIC, link = "SAMPLE"),
+            )
+        }
     }
 
     fun connectSampleMeshCore() {
-        scope.launch { connectMeshCore(SampleCompanion(), RadioDevice("sample-core", "Sample MeshCore", protocol = RadioProtocol.MESHCORE, link = "SAMPLE")) }
+        scope.launch {
+            connectMeshCore(
+                SampleCompanion(),
+                RadioDevice("sample-core", "Sample MeshCore", protocol = RadioProtocol.MESHCORE, link = "SAMPLE"),
+            )
+        }
     }
 
     fun connectTcp(host: String, port: Int = MESHTASTIC_TCP_PORT) {
@@ -151,11 +171,56 @@ class DesktopController(
 
     fun disconnectAll() {
         scope.launch {
+            debugLog.event("User disconnected radios")
             teardownMeshtastic()
             teardownMeshCore()
             publishCombined("Disconnected")
             publishBridge()
         }
+    }
+
+    fun includeDebugMessageText(): Boolean = debugLog.includeMessageText()
+
+    fun setIncludeDebugMessageText(include: Boolean) {
+        debugLog.setIncludeMessageText(include)
+        debugLog.event(if (include) "Debug export will include message text" else "Debug export will redact message text")
+    }
+
+    fun exportDebugZip(target: File) {
+        val includeText = debugLog.includeMessageText()
+        debugLog.exportZip(target, debugMeta(), includeText, ::redactFrame)
+        debugLog.event("Exported local debug zip includeMessageText=$includeText")
+        _log.value = "Saved debug log to ${target.absolutePath}. Nothing was uploaded."
+    }
+
+    private fun debugMeta(): DebugMeta {
+        val models = listOfNotNull(
+            _meshtasticStatus.value.hardwareModel,
+            _meshCoreStatus.value.hardwareModel,
+        ).distinct().joinToString(" / ").ifBlank { null }
+        val firmware = listOfNotNull(
+            _meshtasticStatus.value.firmwareVersion,
+            _meshCoreStatus.value.firmwareVersion,
+        ).distinct().joinToString(" / ").ifBlank { null }
+        val links = listOfNotNull(
+            _meshtasticStatus.value.device?.link,
+            _meshCoreStatus.value.device?.link,
+        ).distinct().joinToString(" / ").ifBlank { null }
+        return DebugMeta(
+            appVersion = DESKTOP_APP_VERSION,
+            osName = System.getProperty("os.name") ?: "unknown",
+            osVersion = System.getProperty("os.version") ?: "unknown",
+            deviceModel = System.getProperty("os.arch") ?: "unknown",
+            radioModel = models,
+            radioFirmware = firmware,
+            radioLink = links,
+        )
+    }
+
+    private fun redactFrame(protocol: String, payload: ByteArray): ByteArray = when (protocol) {
+        RadioProtocol.MESHTASTIC.name -> MeshtasticFrameRedactor.redact(payload)
+        RadioProtocol.MESHCORE.name -> MeshCoreFrameRedactor.redact(payload)
+        else -> payload
     }
 
     fun sendChannel(channelIndex: Int, text: String, protocol: RadioProtocol) {
@@ -318,16 +383,19 @@ class DesktopController(
 
     private suspend fun connectMeshtastic(transport: RadioTransport, device: RadioDevice) {
         teardownMeshtastic()
+        val logged = LoggingRadioTransport(transport, RadioProtocol.MESHTASTIC, debugLog)
+        debugLog.event("Connecting MESHTASTIC ${device.name} over ${device.link}")
         _meshtasticStatus.value = ConnectionStatus(ConnectionPhase.CONNECTING, device, "Connecting ${device.name}")
         publishCombined("Connecting ${device.name}", device)
         runCatching {
-            transport.connect()
-            val next = MeshtasticSession(transport, scope)
-            meshTransport = transport
+            logged.connect()
+            val next = MeshtasticSession(logged, scope)
+            meshTransport = logged
             session = next
             observeMeshtastic(next, device)
             next.start()
         }.onFailure { error ->
+            debugLog.event("Connection failed MESHTASTIC: ${error.message ?: "Connect failed"}")
             _meshtasticStatus.value = ConnectionStatus(ConnectionPhase.ERROR, device, error.message ?: "Connect failed")
             publishCombined(error.message ?: "Connect failed", device)
         }
@@ -335,16 +403,19 @@ class DesktopController(
 
     private suspend fun connectMeshCore(transport: RadioTransport, device: RadioDevice) {
         teardownMeshCore()
+        val logged = LoggingRadioTransport(transport, RadioProtocol.MESHCORE, debugLog)
+        debugLog.event("Connecting MESHCORE ${device.name} over ${device.link}")
         _meshCoreStatus.value = ConnectionStatus(ConnectionPhase.CONNECTING, device, "Connecting ${device.name}")
         publishCombined("Connecting ${device.name}", device)
         runCatching {
-            transport.connect()
-            val next = MeshCoreSession(transport, scope)
-            coreTransport = transport
+            logged.connect()
+            val next = MeshCoreSession(logged, scope)
+            coreTransport = logged
             meshCore = next
             observeMeshCore(next, device)
             next.start()
         }.onFailure { error ->
+            debugLog.event("Connection failed MESHCORE: ${error.message ?: "MeshCore connect failed"}")
             _meshCoreStatus.value = ConnectionStatus(ConnectionPhase.ERROR, device, error.message ?: "MeshCore connect failed")
             publishCombined(error.message ?: "MeshCore connect failed", device)
         }
@@ -362,6 +433,7 @@ class DesktopController(
                         hardwareModel = session.metadataHardware,
                         myNodeNum = session.myNodeNum.value,
                     )
+                    debugLog.event("Connected MESHTASTIC firmware=${session.metadataFirmware ?: "unknown"} hardware=${session.metadataHardware ?: "unknown"}")
                     publishCombined("Meshtastic® radio ready", device)
                     refreshFirmwareBoard()
                     publishBridge()
@@ -416,6 +488,7 @@ class DesktopController(
                         hardwareModel = session.hardwareModel,
                         myNodeNum = session.myNodeNum.value,
                     )
+                    debugLog.event("Connected MESHCORE firmware=${session.firmwareVersion ?: "unknown"} hardware=${session.hardwareModel ?: "unknown"}")
                     publishCombined("MeshCore radio ready", device)
                     publishBridge()
                 }

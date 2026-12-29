@@ -15,16 +15,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.net.ServerSocket
+import java.nio.file.Files
+import java.util.zip.ZipFile
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DesktopClientTest {
     @Test
     fun sampleMeshHandshakeLoadsNodesAndChannels() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val controller = DesktopController(scope)
+        val controller = DesktopController(scope, Files.createTempDirectory("ridgelink-desktop-debug").toFile())
         try {
             controller.connectSampleMeshtastic()
             withTimeout(8_000) {
@@ -47,7 +50,7 @@ class DesktopClientTest {
     @Test
     fun sampleBridgeRelaysPrefixedChannelText() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val controller = DesktopController(scope)
+        val controller = DesktopController(scope, Files.createTempDirectory("ridgelink-desktop-debug").toFile())
         try {
             controller.connectSampleMeshtastic()
             controller.connectSampleMeshCore()
@@ -106,7 +109,7 @@ class DesktopClientTest {
                 }
             }
         }
-        val controller = DesktopController(scope)
+        val controller = DesktopController(scope, Files.createTempDirectory("ridgelink-desktop-debug").toFile())
         try {
             controller.connectTcp("127.0.0.1", port)
             withTimeout(10_000) {
@@ -138,6 +141,33 @@ class DesktopClientTest {
         assertTrue(OsmTiles.ATTRIBUTION.contains("OpenStreetMap"))
         val want = MeshCodec.wantConfig(MeshCodec.CONFIG_NONCE)
         assertTrue(MeshCodec.encodeToRadio(want).isNotEmpty())
+    }
+
+    @Test
+    fun debugLogExportStaysLocalAndRedactsByDefault() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val debugDir = Files.createTempDirectory("ridgelink-desktop-export").toFile()
+        val controller = DesktopController(scope, debugDir)
+        try {
+            controller.connectSampleMeshtastic()
+            withTimeout(8_000) {
+                controller.meshtasticStatus.first { it.phase == ConnectionPhase.CONNECTED }
+            }
+            val zip = debugDir.resolve("export.zip")
+            controller.exportDebugZip(zip)
+            ZipFile(zip).use { archive ->
+                val meta = archive.getInputStream(archive.getEntry("meta.txt")).bufferedReader().readText()
+                val frames = archive.getInputStream(archive.getEntry("frames.log")).bufferedReader().readText()
+                assertTrue(meta.contains("appVersion=0.5.0"))
+                assertTrue(meta.contains("uploaded=false"))
+                assertTrue(meta.contains("includeMessageText=false"))
+                assertTrue(frames.contains("FRAME MESHTASTIC"))
+                assertFalse(controller.includeDebugMessageText())
+            }
+        } finally {
+            controller.disconnectAll()
+            scope.cancel()
+        }
     }
 }
 

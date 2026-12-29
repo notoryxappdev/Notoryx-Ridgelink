@@ -1,6 +1,7 @@
 package app.ridgelink
 
 import android.app.Application
+import app.ridgelink.core.debug.DebugLog
 import app.ridgelink.data.RidgelinkDatabase
 import app.ridgelink.field.FieldController
 import app.ridgelink.firmware.FirmwareController
@@ -18,6 +19,8 @@ class RidgelinkApp : Application() {
         private set
     lateinit var field: FieldController
         private set
+    lateinit var debugLog: DebugLog
+        private set
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
@@ -30,7 +33,9 @@ class RidgelinkApp : Application() {
         // Honour tile cache headers; keep a local cache so repeat views do not refetch.
         osm.expirationExtendedDuration = 7L * 24 * 60 * 60 * 1000
         database = RidgelinkDatabase.create(this)
-        radio = RadioController(this, database, appScope)
+        debugLog = DebugLog(filesDir.resolve("debug-log"))
+        debugLog.event("Ridgelink started")
+        radio = RadioController(this, database, appScope, debugLog)
         firmware = FirmwareController(this, radio, appScope)
         field = FieldController(this, database, radio, appScope)
         radio.onBinary = { from, payload -> field.onBinary(from, payload) }

@@ -657,6 +657,7 @@ fun RadioScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedButton(onClick = onOpenAbout) { Text("About and legal") }
+        OutlinedButton(onClick = onOpenAbout) { Text("Send debug log") }
     }
 }
 

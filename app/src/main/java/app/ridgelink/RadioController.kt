@@ -1,7 +1,11 @@
 package app.ridgelink
 
 import android.content.Context
+import android.os.Build
 import app.ridgelink.ble.BleRadioTransport
+import app.ridgelink.core.debug.DebugLog
+import app.ridgelink.core.debug.DebugMeta
+import app.ridgelink.core.debug.LoggingRadioTransport
 import app.ridgelink.ble.BleScanner
 import app.ridgelink.ble.MeshCoreBleTransport
 import app.ridgelink.core.model.ChatMessage
@@ -29,10 +33,12 @@ import app.ridgelink.data.RidgelinkDatabase
 import app.ridgelink.data.toEntity
 import app.ridgelink.data.toModel
 import app.ridgelink.meshcore.MeshCoreEvent
+import app.ridgelink.meshcore.MeshCoreFrameRedactor
 import app.ridgelink.meshcore.MeshCoreSession
 import app.ridgelink.meshcore.MeshCoreUsbTransport
 import app.ridgelink.meshcore.SampleCompanion
 import app.ridgelink.meshtastic.MeshEvent
+import app.ridgelink.meshtastic.MeshtasticFrameRedactor
 import app.ridgelink.meshtastic.MeshtasticSession
 import app.ridgelink.meshtastic.SampleRadio
 import app.ridgelink.usb.UsbSerialSupport
@@ -47,12 +53,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.UUID
 
 class RadioController(
     private val context: Context,
     private val db: RidgelinkDatabase,
     private val scope: CoroutineScope,
+    private val debugLog: DebugLog,
 ) {
     val scanner = BleScanner(context)
     val usb = UsbSerialSupport(context)
@@ -188,6 +196,7 @@ class RadioController(
         userDisconnect = true
         reconnectJob?.cancel()
         meshCoreReconnectJob?.cancel()
+        debugLog.event("User disconnected radios")
         scope.launch { teardown("Disconnected") }
     }
 
@@ -309,6 +318,7 @@ class RadioController(
         try {
             db.nodes().clearProtocol(device.protocol.name)
             db.channels().clearProtocol(device.protocol.name)
+            debugLog.event("Connecting ${device.protocol} ${device.name} over ${device.link}")
             val nextTransport = openTransport(device)
             nextTransport.connect()
             if (device.protocol == RadioProtocol.MESHCORE) {
@@ -329,6 +339,7 @@ class RadioController(
             watchTransport(nextTransport, device)
             publishCombined("Connecting to ${device.name}", device)
         } catch (t: Throwable) {
+            debugLog.event("Connection failed ${device.protocol}: ${t.message ?: "Connection failed"}")
             val failed = ConnectionStatus(ConnectionPhase.ERROR, device, t.message ?: "Connection failed")
             if (device.protocol == RadioProtocol.MESHCORE) _meshCoreStatus.value = failed else _meshtasticStatus.value = failed
             _status.value = failed
@@ -338,7 +349,7 @@ class RadioController(
 
     private fun openTransport(device: RadioDevice): RadioTransport {
         val sample = device.link == "SAMPLE"
-        return when {
+        val inner = when {
             sample && device.protocol == RadioProtocol.MESHCORE -> SampleCompanion().also { sampleCompanion = it }
             sample -> SampleRadio(scope).also { sampleRadio = it }
             device.link.startsWith("TCP") -> {
@@ -352,6 +363,53 @@ class RadioController(
             device.protocol == RadioProtocol.MESHCORE -> MeshCoreBleTransport(context, device.address)
             else -> BleRadioTransport(context, device.address)
         }
+        return LoggingRadioTransport(inner, device.protocol, debugLog)
+    }
+
+    fun includeDebugMessageText(): Boolean = debugLog.includeMessageText()
+
+    fun setIncludeDebugMessageText(include: Boolean) {
+        debugLog.setIncludeMessageText(include)
+        debugLog.event(if (include) "Debug export will include message text" else "Debug export will redact message text")
+    }
+
+    fun exportDebugZip(): File {
+        val includeText = debugLog.includeMessageText()
+        val dir = File(context.cacheDir, "debug-export").apply { mkdirs() }
+        val zip = File(dir, "ridgelink-debug-${System.currentTimeMillis()}.zip")
+        debugLog.exportZip(zip, debugMeta(), includeText, ::redactFrame)
+        debugLog.event("Exported local debug zip includeMessageText=$includeText")
+        return zip
+    }
+
+    private fun debugMeta(): DebugMeta {
+        val models = listOfNotNull(
+            _meshtasticStatus.value.hardwareModel,
+            _meshCoreStatus.value.hardwareModel,
+        ).distinct().joinToString(" / ").ifBlank { null }
+        val firmware = listOfNotNull(
+            _meshtasticStatus.value.firmwareVersion,
+            _meshCoreStatus.value.firmwareVersion,
+        ).distinct().joinToString(" / ").ifBlank { null }
+        val links = listOfNotNull(
+            _meshtasticStatus.value.device?.link,
+            _meshCoreStatus.value.device?.link,
+        ).distinct().joinToString(" / ").ifBlank { null }
+        return DebugMeta(
+            appVersion = BuildConfig.VERSION_NAME,
+            osName = "Android",
+            osVersion = Build.VERSION.RELEASE ?: "unknown",
+            deviceModel = listOf(Build.MANUFACTURER, Build.MODEL).filter { it.isNotBlank() }.joinToString(" "),
+            radioModel = models,
+            radioFirmware = firmware,
+            radioLink = links,
+        )
+    }
+
+    private fun redactFrame(protocol: String, payload: ByteArray): ByteArray = when (protocol) {
+        RadioProtocol.MESHTASTIC.name -> MeshtasticFrameRedactor.redact(payload)
+        RadioProtocol.MESHCORE.name -> MeshCoreFrameRedactor.redact(payload)
+        else -> payload
     }
 
     private fun observeSession(session: MeshtasticSession) {
@@ -432,6 +490,7 @@ class RadioController(
             myNodeNum = myNodeNum,
         )
         if (protocol == RadioProtocol.MESHCORE) _meshCoreStatus.value = connected else _meshtasticStatus.value = connected
+        debugLog.event("Connected $protocol firmware=${firmware ?: "unknown"} hardware=${hardware ?: "unknown"}")
         publishCombined("Connected", device)
         publishBridge()
         RadioLinkService.start(context, _status.value.message)

@@ -5,22 +5,30 @@ import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -28,6 +36,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 
 const val MESHTASTIC_TRADEMARK_NOTICE =
     "Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk."
@@ -37,8 +46,14 @@ const val MESHTASTIC_AFFILIATION_NOTICE =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
+fun AboutScreen(
+    onBack: () -> Unit,
+    onOpenLicenses: () -> Unit,
+    viewModel: MeshViewModel,
+) {
     val context = LocalContext.current
+    var includeMessageText by remember { mutableStateOf(viewModel.includeDebugMessageText()) }
+    var debugStatus by remember { mutableStateOf("Debug logs stay on this device until you share them.") }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -93,6 +108,44 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.clickable(onClick = onOpenLicenses),
             )
+            Text("Send debug log", style = MaterialTheme.typography.titleMedium)
+            Text("Ridgelink keeps a rolling local log of connection events and raw radio frames. Message text is redacted unless you turn the toggle on. Nothing is uploaded automatically.")
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Include message text in the export")
+                Switch(
+                    checked = includeMessageText,
+                    onCheckedChange = { enabled ->
+                        includeMessageText = enabled
+                        viewModel.setIncludeDebugMessageText(enabled)
+                    },
+                )
+            }
+            Button(
+                onClick = {
+                    runCatching {
+                        val zip = viewModel.exportDebugZip()
+                        val uri = FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            zip,
+                        )
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/zip"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(share, "Send debug log"))
+                        debugStatus = "Share sheet opened for ${zip.name}. The zip stays local unless you send it."
+                    }.onFailure { error ->
+                        debugStatus = error.message ?: "Could not export the debug log."
+                    }
+                },
+            ) { Text("Send debug log") }
+            Text(debugStatus, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

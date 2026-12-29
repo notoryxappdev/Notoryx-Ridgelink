@@ -122,4 +122,8 @@ class MeshViewModel(application: Application) : AndroidViewModel(application) {
     fun saveAprsLicense(callsign: String, confirmed: Boolean) = field.saveLicense(callsign, confirmed)
     fun sendAprsPosition() = field.sendAprsPosition()
     fun sendAprsMessage(to: String, text: String) = field.sendAprsMessage(to, text)
+
+    fun includeDebugMessageText(): Boolean = radio.includeDebugMessageText()
+    fun setIncludeDebugMessageText(include: Boolean) = radio.setIncludeDebugMessageText(include)
+    fun exportDebugZip() = radio.exportDebugZip()
 }

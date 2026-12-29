@@ -2,6 +2,7 @@ package app.ridgelink.meshcore
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CompanionCodecTest {
@@ -13,6 +14,9 @@ class CompanionCodecTest {
         assertEquals(1, frame[2].toInt() and 0xFF)
         assertEquals(1_234_567_890, CompanionCodec.getInt(frame, 3))
         assertEquals("Hello", frame.copyOfRange(7, frame.size).toString(Charsets.UTF_8))
+        val redacted = MeshCoreFrameRedactor.redact(frame)
+        assertEquals("[redacted]", redacted.copyOfRange(7, redacted.size).toString(Charsets.UTF_8))
+        assertFalse(redacted.toString(Charsets.UTF_8).contains("Hello"))
     }
 
     @Test

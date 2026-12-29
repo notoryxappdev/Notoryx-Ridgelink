@@ -131,6 +131,7 @@ fun RidgelinkRoot(
                 AboutScreen(
                     onBack = { nav.popBackStack() },
                     onOpenLicenses = { nav.navigate("licenses") },
+                    viewModel = viewModel,
                 )
             }
             composable("licenses") {

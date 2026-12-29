@@ -50,6 +50,7 @@ Compose preview renders of the Phase 1 screens with sample-mesh data. The live M
 - Desktop client with chats, nodes, map, radio settings, bridge, and firmware
 - Desktop USB serial and TCP connections, plus Bluetooth LE on Linux when BlueZ and an adapter are present
 - Static web client for chats and radio settings using Web Serial and Web Bluetooth in Chromium browsers
+- Send debug log on Android and desktop: a rolling local log of connection events and raw radio frames, with message text redacted by default, exported as a zip from About. Nothing is uploaded automatically
 
 ## Architecture
 
@@ -105,6 +106,8 @@ The web client lives in `web/` as static files. It is not published. Hosting it 
 The debug build uses application id `app.ridgelink.debug`.
 
 Release signing is optional. Copy `keystore.properties.example` to `keystore.properties` (gitignored) or set `RIDGELINK_KEYSTORE`, `RIDGELINK_KEYSTORE_PASSWORD`, `RIDGELINK_KEY_ALIAS`, and `RIDGELINK_KEY_PASSWORD`. Without those values, `assembleRelease` stays unsigned. Preview APKs published so far are debug-signed.
+
+GitHub Actions run Android, desktop, and web tests on every push and pull request. A `v*` tag builds the APK, Linux, Windows, and macOS packages and can publish a pre-release to the releases repository. Publishing needs the `RELEASES_REPO_TOKEN` secret. See [docs/CI.md](docs/CI.md) for the secret name, the minimal fine-grained token permissions, and the optional signing secrets.
 
 ## Install the APK
 

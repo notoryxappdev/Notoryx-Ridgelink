@@ -90,7 +90,7 @@ fun DesktopApp(controller: DesktopController) {
                             Pane.RADIO -> RadioPane(controller)
                             Pane.BRIDGE -> BridgePane(controller)
                             Pane.FIRMWARE -> FirmwarePane(controller)
-                            Pane.ABOUT -> AboutPane { pane = Pane.LICENSES }
+                            Pane.ABOUT -> AboutPane(controller) { pane = Pane.LICENSES }
                             Pane.LICENSES -> LicensesPane()
                         }
                     }
