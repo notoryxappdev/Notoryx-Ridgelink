@@ -71,12 +71,14 @@ class CompanionCodecTest {
         val frame = ByteArray(148)
         frame[0] = CompanionCodec.RESP_CONTACT.toByte()
         ByteArray(32) { (it + 3).toByte() }.copyInto(frame, 1)
+        frame[33] = 2
         "Overlook".toByteArray().copyInto(frame, 100)
         CompanionCodec.putInt(frame, 136, 44_970_000)
         CompanionCodec.putInt(frame, 140, -93_070_000)
         val contact = (CompanionCodec.parse(frame) as CompanionFrame.Contact).contact
         assertEquals("Overlook", contact.name)
         assertEquals(44.97, contact.latitude, 0.0001)
+        assertEquals(2, contact.type)
     }
 
     @Test

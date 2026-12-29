@@ -3,6 +3,8 @@ package app.ridgelink.desktop.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -40,12 +43,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
+import app.ridgelink.core.map.HeardWindow
+import app.ridgelink.core.map.MapFilter
+import app.ridgelink.core.map.MapGlyph
+import app.ridgelink.core.map.MapPresentation
+import app.ridgelink.core.map.NetworkFilter
 import app.ridgelink.core.model.ChannelRole
 import app.ridgelink.core.model.ConversationId
 import app.ridgelink.core.model.ConversationKind
+import app.ridgelink.core.model.MeshNode
+import app.ridgelink.core.model.NodeKind
 import app.ridgelink.core.model.RadioProtocol
 import app.ridgelink.desktop.DesktopController
 import app.ridgelink.desktop.OsmTiles
@@ -78,6 +92,9 @@ fun DesktopApp(controller: DesktopController) {
                         NavButton("About", pane == Pane.ABOUT || pane == Pane.LICENSES) { pane = Pane.ABOUT }
                         Spacer(Modifier.height(12.dp))
                         Text(status.message, style = MaterialTheme.typography.bodySmall)
+                        status.firmwareVersion?.let {
+                            Text("fw $it", style = MaterialTheme.typography.bodySmall)
+                        }
                         if (log != status.message) {
                             Text(log, style = MaterialTheme.typography.bodySmall)
                         }
@@ -255,19 +272,24 @@ private fun NodesPane(controller: DesktopController) {
 @Composable
 private fun MapPane(controller: DesktopController) {
     val nodes by controller.nodes.collectAsState()
-    val positioned = nodes.filter { it.position != null }
-    val center = positioned.firstOrNull()?.position
-    var zoom by remember { mutableIntStateOf(12) }
-    val lat = center?.latitude ?: 39.0
-    val lon = center?.longitude ?: -98.0
+    val dark = isSystemInDarkTheme()
+    var filter by remember { mutableStateOf(MapFilter(showWardrive = false)) }
+    var zoom by remember { mutableIntStateOf(11) }
+    var selected by remember { mutableStateOf<MeshNode?>(null) }
+    val now = System.currentTimeMillis() / 1000
+    val markers = MapPresentation.markers(nodes, filter, now)
+    val glyphs = MapPresentation.glyphs(markers, zoom.toDouble())
+    val center = markers.firstOrNull { it.node.isLocal } ?: markers.firstOrNull()
+    var lat by remember { mutableStateOf(center?.latitude ?: 39.0) }
+    var lon by remember { mutableStateOf(center?.longitude ?: -98.0) }
     var tiles by remember { mutableStateOf<Map<TileId, ImageBitmap>>(emptyMap()) }
     LaunchedEffect(lat, lon, zoom) {
-        val originX = OsmTiles.lonToTileX(lon, zoom) - 1.5
-        val originY = OsmTiles.latToTileY(lat, zoom) - 1.5
+        val originX = OsmTiles.lonToTileX(lon, zoom) - 2.0
+        val originY = OsmTiles.latToTileY(lat, zoom) - 2.0
         val loaded = mutableMapOf<TileId, ImageBitmap>()
         withContext(Dispatchers.IO) {
-            for (dx in 0..6) {
-                for (dy in 0..5) {
+            for (dx in 0..8) {
+                for (dy in 0..6) {
                     val tile = TileId(zoom, (originX.toInt() + dx).coerceAtLeast(0), (originY.toInt() + dy).coerceAtLeast(0))
                     OsmTiles.load(tile)?.let { loaded[tile] = it.toComposeImageBitmap() }
                 }
@@ -275,38 +297,139 @@ private fun MapPane(controller: DesktopController) {
         }
         tiles = loaded
     }
+    val tileFilter = if (dark) {
+        ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    0.35f, 0.05f, 0.05f, 0f, 8f,
+                    0.05f, 0.40f, 0.08f, 0f, 10f,
+                    0.04f, 0.06f, 0.38f, 0f, 12f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            ),
+        )
+    } else {
+        null
+    }
     Column(Modifier.fillMaxSize()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Node map")
             OutlinedButton(onClick = { zoom = (zoom - 1).coerceAtLeast(3) }) { Text("−") }
             OutlinedButton(onClick = { zoom = (zoom + 1).coerceAtMost(17) }) { Text("+") }
-            Text("© OpenStreetMap contributors", modifier = Modifier.clickable { openUrl(OsmTiles.COPYRIGHT_URL) })
+            OutlinedButton(onClick = {
+                val local = nodes.firstOrNull { it.isLocal }?.position
+                if (local != null) {
+                    lat = local.latitude
+                    lon = local.longitude
+                    zoom = 13
+                }
+            }) { Text("My node") }
+            OutlinedButton(onClick = {
+                val points = markers.mapNotNull { it.node.position }
+                if (points.isNotEmpty()) {
+                    lat = points.map { it.latitude }.average()
+                    lon = points.map { it.longitude }.average()
+                    zoom = MapPresentation.fitZoom(points, 900.0, 640.0).toInt().coerceIn(3, 16)
+                }
+            }) { Text("Fit all") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+            FilterChip(filter.network == NetworkFilter.ALL, { filter = filter.copy(network = NetworkFilter.ALL) }, { Text("All nets") })
+            FilterChip(filter.network == NetworkFilter.MESHCORE, { filter = filter.copy(network = NetworkFilter.MESHCORE) }, { Text("MeshCore") })
+            FilterChip(filter.network == NetworkFilter.MESHTASTIC, { filter = filter.copy(network = NetworkFilter.MESHTASTIC) }, { Text("Meshtastic®") })
+            FilterChip(filter.heard == HeardWindow.HOUR, { filter = filter.copy(heard = HeardWindow.HOUR) }, { Text("1h") })
+            FilterChip(filter.heard == HeardWindow.DAY, { filter = filter.copy(heard = HeardWindow.DAY) }, { Text("24h") })
+            FilterChip(filter.heard == HeardWindow.ALL, { filter = filter.copy(heard = HeardWindow.ALL) }, { Text("All heard") })
+            FilterChip(filter.kinds == setOf(NodeKind.REPEATER), {
+                filter = filter.copy(kinds = if (filter.kinds == setOf(NodeKind.REPEATER)) emptySet() else setOf(NodeKind.REPEATER))
+            }, { Text("Repeaters") })
         }
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-        Canvas(Modifier.fillMaxSize().background(Color(0xFFD9E4DC))) {
-            val originX = OsmTiles.lonToTileX(lon, zoom) - 1.5
-            val originY = OsmTiles.latToTileY(lat, zoom) - 1.5
-            tiles.forEach { (tile, bitmap) ->
-                val x = ((tile.x - originX) * 256).toFloat()
-                val y = ((tile.y - originY) * 256).toFloat()
-                drawImage(bitmap, topLeft = Offset(x, y))
+            Canvas(
+                Modifier.fillMaxSize().background(if (dark) Color(0xFF101614) else Color(0xFFD9E4DC)).pointerInput(glyphs, zoom, lat, lon) {
+                    detectTapGestures { tap ->
+                        val originX = OsmTiles.lonToTileX(lon, zoom) - 2.0
+                        val originY = OsmTiles.latToTileY(lat, zoom) - 2.0
+                        val hit = glyphs.minByOrNull { glyph ->
+                            val point = when (glyph) {
+                                is MapGlyph.Pin -> OsmTiles.project(glyph.marker.latitude, glyph.marker.longitude, zoom, originX, originY)
+                                is MapGlyph.Cluster -> OsmTiles.project(glyph.latitude, glyph.longitude, zoom, originX, originY)
+                            }
+                            val dx = point.first - tap.x
+                            val dy = point.second - tap.y
+                            dx * dx + dy * dy
+                        }
+                        when (hit) {
+                            is MapGlyph.Cluster -> {
+                                lat = hit.latitude
+                                lon = hit.longitude
+                                zoom = (zoom + 2).coerceAtMost(17)
+                            }
+                            is MapGlyph.Pin -> selected = hit.marker.node
+                            null -> Unit
+                        }
+                    }
+                },
+            ) {
+                val originX = OsmTiles.lonToTileX(lon, zoom) - 2.0
+                val originY = OsmTiles.latToTileY(lat, zoom) - 2.0
+                tiles.forEach { (tile, bitmap) ->
+                    val x = ((tile.x - originX) * 256).toFloat()
+                    val y = ((tile.y - originY) * 256).toFloat()
+                    drawImage(bitmap, topLeft = Offset(x, y), colorFilter = tileFilter)
+                }
+                glyphs.forEach { glyph ->
+                    when (glyph) {
+                        is MapGlyph.Cluster -> {
+                            val (x, y) = OsmTiles.project(glyph.latitude, glyph.longitude, zoom, originX, originY)
+                            val radius = MapPresentation.clusterRadius(glyph.count)
+                            drawCircle(Color(0xFF1F6F5B), radius, Offset(x.toFloat(), y.toFloat()))
+                            drawCircle(Color(0xFFE7F6F0), radius, Offset(x.toFloat(), y.toFloat()), style = Stroke(2f))
+                        }
+                        is MapGlyph.Pin -> {
+                            val (x, y) = OsmTiles.project(glyph.marker.latitude, glyph.marker.longitude, zoom, originX, originY)
+                            val color = Color(MapPresentation.networkColor(glyph.marker.node.protocol)).copy(alpha = glyph.marker.opacity)
+                            drawDesktopNode(Offset(x.toFloat(), y.toFloat()), glyph.marker.node, color)
+                        }
+                    }
+                }
             }
-            positioned.forEach { node ->
-                val point = node.position ?: return@forEach
-                val (x, y) = OsmTiles.project(point.latitude, point.longitude, zoom, originX, originY)
-                drawCircle(Color(0xFF1B4D3E), radius = 7f, center = Offset(x.toFloat(), y.toFloat()))
-            }
-        }
             Text(
-                "© OpenStreetMap contributors",
+                OsmTiles.ATTRIBUTION,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .background(Color(0xCCFFFFFF))
+                    .background(if (dark) Color(0xCC101614) else Color(0xCCFFFFFF))
                     .clickable { openUrl(OsmTiles.COPYRIGHT_URL) }
                     .padding(6.dp),
                 style = MaterialTheme.typography.bodySmall,
             )
-            if (positioned.isEmpty()) {
+            selected?.let { node ->
+                Column(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(12.dp)
+                        .width(260.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(node.displayName, style = MaterialTheme.typography.titleMedium)
+                    Text("${if (node.protocol == RadioProtocol.MESHCORE) "MeshCore" else "Meshtastic®"} · ${node.kind.label}")
+                    Text("SNR ${node.snr ?: "—"} · RSSI ${node.rssi ?: "—"} · hops ${node.hopsAway ?: "—"}")
+                    Text("Battery ${node.batteryPercent ?: "—"}")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            node.position?.let {
+                                lat = it.latitude
+                                lon = it.longitude
+                                zoom = 14
+                            }
+                        }) { Text("Center") }
+                        OutlinedButton(onClick = { selected = null }) { Text("Close") }
+                    }
+                }
+            }
+            if (markers.isEmpty()) {
                 Text(
                     "No node positions yet. Sample mesh nodes appear after the handshake.",
                     modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
@@ -315,6 +438,33 @@ private fun MapPane(controller: DesktopController) {
             }
         }
     }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDesktopNode(
+    center: Offset,
+    node: MeshNode,
+    color: Color,
+) {
+    val radius = if (node.isLocal) 8f else 6f
+    when (node.kind) {
+        NodeKind.ROOM -> drawRect(color, topLeft = Offset(center.x - radius, center.y - radius), size = androidx.compose.ui.geometry.Size(radius * 2, radius * 2))
+        NodeKind.SENSOR -> {
+            val path = Path().apply {
+                moveTo(center.x, center.y - radius - 1f)
+                lineTo(center.x + radius, center.y)
+                lineTo(center.x, center.y + radius + 1f)
+                lineTo(center.x - radius, center.y)
+                close()
+            }
+            drawPath(path, color)
+        }
+        NodeKind.REPEATER -> {
+            drawCircle(color, radius, center)
+            drawCircle(Color.White, radius + 3f, center, style = Stroke(1.5f))
+        }
+        else -> drawCircle(color, radius, center)
+    }
+    if (node.isLocal) drawCircle(Color.White, radius + 4.5f, center, style = Stroke(2f))
 }
 
 @Composable

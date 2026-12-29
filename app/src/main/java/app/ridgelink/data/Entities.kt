@@ -22,6 +22,7 @@ data class NodeEntity(
     val isFavorite: Boolean,
     val isLocal: Boolean,
     val hardwareModel: String?,
+    val kind: String = "COMPANION",
 )
 
 @Entity(tableName = "messages")

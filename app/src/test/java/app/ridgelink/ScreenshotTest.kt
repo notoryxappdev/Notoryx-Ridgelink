@@ -12,6 +12,7 @@ import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import app.ridgelink.ui.PreviewChats
 import app.ridgelink.ui.PreviewMap
+import app.ridgelink.ui.PreviewMapDetail
 import app.ridgelink.ui.PreviewNodes
 import app.ridgelink.ui.PreviewRadio
 import app.ridgelink.ui.RadioConnectActions
@@ -37,8 +38,18 @@ class ScreenshotTest {
     }
 
     @Test
+    fun mapBefore() {
+        paparazzi.snapshot { MapBeforePreview() }
+    }
+
+    @Test
     fun map() {
         paparazzi.snapshot { PreviewMap() }
+    }
+
+    @Test
+    fun mapDetail() {
+        paparazzi.snapshot { PreviewMapDetail() }
     }
 
     @Test

@@ -514,6 +514,7 @@ class MeshtasticSession(
             longName = MeshMapper.visibleText(user.longName).ifBlank { existing.longName },
             shortName = MeshMapper.visibleText(user.shortName).ifBlank { existing.shortName },
             hardwareModel = user.hwModel.name,
+            kind = app.ridgelink.core.model.nodeKindFromMeshtasticRole(user.role.name),
         )
         _nodes.value = _nodes.value + (nodeNum to updated)
         _events.emit(MeshEvent.NodeUpdated(updated))

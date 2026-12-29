@@ -86,6 +86,15 @@ fun AboutScreen(
             Text(MESHTASTIC_AFFILIATION_NOTICE)
             Text("Ridgelink is not affiliated with MeshCore.")
             Text(
+                "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("https://openfreemap.org")),
+                    )
+                },
+            )
+            Text(
                 "Map data © OpenStreetMap contributors",
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.clickable {

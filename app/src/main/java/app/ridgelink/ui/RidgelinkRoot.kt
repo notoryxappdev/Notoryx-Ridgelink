@@ -106,7 +106,13 @@ fun RidgelinkRoot(
                 val num = entry.arguments?.getString("num")?.toLongOrNull() ?: 0L
                 TracerouteScreen(viewModel = viewModel, nodeNum = num, onBack = { nav.popBackStack() })
             }
-            composable("map") { MapScreen(viewModel) }
+            composable("map") {
+                MapScreen(
+                    viewModel = viewModel,
+                    onMessage = { nav.navigate("chat/$it") },
+                    onTraceroute = { nav.navigate("trace/$it") },
+                )
+            }
             composable("radio") {
                 RadioScreen(
                     viewModel = viewModel,

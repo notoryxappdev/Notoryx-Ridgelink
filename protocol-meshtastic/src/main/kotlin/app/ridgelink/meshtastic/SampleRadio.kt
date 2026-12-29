@@ -401,9 +401,9 @@ class SampleRadio(
     )
 
     private fun samplePeers(): List<MeshProtos.NodeInfo> = listOf(
-        node(0xA11CE001.toInt(), "West 7th Relay", "W7TH", 44.9412, -93.1184, 8.25f, 74, nowSec() - 40, 0),
+        node(0xA11CE001.toInt(), "West 7th Relay", "W7TH", 44.9412, -93.1184, 8.25f, 74, nowSec() - 40, 0, ConfigProtos.Config.DeviceConfig.Role.ROUTER),
         node(0xB0B00002.toInt(), "Overlook", "OVER", 44.9688, -93.0711, 4.5f, 51, nowSec() - 180, 1),
-        node(0xC0FFEE03.toInt(), "River Gauge", "RIVR", 44.9340, -93.0855, -2.0f, 19, nowSec() - 900, 2),
+        node(0xC0FFEE03.toInt(), "River Gauge", "RIVR", 44.9340, -93.0855, -2.0f, 19, nowSec() - 900, 2, ConfigProtos.Config.DeviceConfig.Role.SENSOR),
         node(0xD00D0004.toInt(), "No Fix Yet", "NFIX", null, null, 1.0f, 63, nowSec() - 30, 1),
     )
 
@@ -417,12 +417,14 @@ class SampleRadio(
         battery: Int,
         lastHeard: Int,
         hops: Int,
+        role: ConfigProtos.Config.DeviceConfig.Role = ConfigProtos.Config.DeviceConfig.Role.CLIENT,
     ): MeshProtos.NodeInfo {
         val user = MeshProtos.User.newBuilder()
             .setId("!%08x".format(num))
             .setLongName(longName)
             .setShortName(shortName)
             .setHwModel(MeshProtos.HardwareModel.HELTEC_V3)
+            .setRole(role)
             .build()
         val metrics = TelemetryProtos.DeviceMetrics.newBuilder()
             .setBatteryLevel(battery)

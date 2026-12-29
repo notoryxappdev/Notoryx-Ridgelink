@@ -145,7 +145,9 @@ object CompanionCodec {
         val lastAdvert = getInt(frame, 132)
         val lat = getInt(frame, 136) / 1_000_000.0
         val lon = getInt(frame, 140) / 1_000_000.0
-        return ContactInfo(key, name, lat, lon, lastAdvert.toLong() and 0xFFFF_FFFFL)
+        // Contact type sits at byte 33: 1 chat, 2 repeater, 3 room, 4 sensor.
+        val type = frame[33].toInt() and 0xFF
+        return ContactInfo(key, name, lat, lon, lastAdvert.toLong() and 0xFFFF_FFFFL, type)
     }
 
     private fun parseChannel(frame: ByteArray): ChannelInfo {
@@ -307,6 +309,7 @@ data class ContactInfo(
     val latitude: Double,
     val longitude: Double,
     val lastAdvertEpochSec: Long,
+    val type: Int = 1,
 ) {
     val prefix: ByteArray get() = publicKey.copyOf(6)
     val nodeNum: Long

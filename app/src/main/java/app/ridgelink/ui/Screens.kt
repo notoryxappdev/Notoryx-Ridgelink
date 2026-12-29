@@ -61,36 +61,9 @@ import app.ridgelink.core.model.MeshChannel
 import app.ridgelink.core.model.MeshNode
 import app.ridgelink.core.model.nodeIdHex
 import org.meshtastic.proto.ConfigProtos
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.CopyrightOverlay
-import org.osmdroid.views.overlay.Marker
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-@Composable
-fun ConnectionBanner(viewModel: MeshViewModel) {
-    val status by viewModel.status.collectAsStateWithLifecycle()
-    val color = when (status.phase) {
-        ConnectionPhase.CONNECTED -> MaterialTheme.colorScheme.primary
-        ConnectionPhase.ERROR -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.secondary
-    }
-    Text(
-        text = buildString {
-            append(status.message)
-            status.device?.let { append(" · ${it.name}") }
-            status.firmwareVersion?.let { append(" · fw $it") }
-        },
-        color = color,
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    )
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -334,92 +307,6 @@ fun NodeDetailScreen(
                     OutlinedButton(onClick = onTraceroute) { Text("Traceroute") }
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun MapScreen(viewModel: MeshViewModel) {
-    val nodes by viewModel.nodes.collectAsStateWithLifecycle()
-    val wardrivePoints by viewModel.wardrivePoints.collectAsStateWithLifecycle()
-    val aprsPositions by viewModel.aprsPositions.collectAsStateWithLifecycle()
-    val positioned = nodes.filter { it.position != null }
-    val context = LocalContext.current
-    Column(Modifier.fillMaxSize()) {
-        ConnectionBanner(viewModel)
-        Text(
-            "${positioned.size} nodes · ${wardrivePoints.size} wardrive points · ${aprsPositions.size} APRS",
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = {
-                MapView(context).apply {
-                    setTileSource(TileSourceFactory.MAPNIK)
-                    setMultiTouchControls(true)
-                    controller.setZoom(12.0)
-                    overlays.add(CopyrightOverlay(context))
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                }
-            },
-            update = { map ->
-                map.overlays.removeAll { it is Marker }
-                wardrivePoints.take(200).forEach { point ->
-                    val marker = Marker(map)
-                    marker.position = GeoPoint(point.observer.latitude, point.observer.longitude)
-                    marker.title = "Wardrive · ${point.nodeName}"
-                    marker.snippet = point.snr?.let { "SNR %.1f".format(it) }
-                    map.overlays.add(marker)
-                }
-                aprsPositions.forEach { position ->
-                    val marker = Marker(map)
-                    marker.position = GeoPoint(position.point.latitude, position.point.longitude)
-                    marker.title = "APRS · ${position.callsign}"
-                    marker.snippet = position.comment
-                    map.overlays.add(marker)
-                }
-                positioned.forEach { node ->
-                    val pos = node.position ?: return@forEach
-                    val marker = Marker(map)
-                    marker.position = GeoPoint(pos.latitude, pos.longitude)
-                    marker.title = node.displayName
-                    marker.snippet = listOfNotNull(
-                        node.snr?.let { "SNR %.1f".format(it) },
-                        node.batteryPercent?.let { "Batt $it%" },
-                    ).joinToString(" · ")
-                    map.overlays.add(marker)
-                }
-                positioned.firstOrNull()?.position?.let {
-                    map.controller.setCenter(GeoPoint(it.latitude, it.longitude))
-                }
-                if (map.overlays.none { it is CopyrightOverlay }) {
-                    map.overlays.add(CopyrightOverlay(context))
-                }
-                map.invalidate()
-            },
-        )
-        Text(
-            "© OpenStreetMap contributors",
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(8.dp)
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
-                .clickable {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright")),
-                    )
-                }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelSmall,
-        )
-        }
-        DisposableEffect(Unit) {
-            onDispose { }
         }
     }
 }

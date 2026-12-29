@@ -10,6 +10,40 @@ enum class RadioProtocol {
     RETICULUM,
 }
 
+/** How a node presents itself on the mesh. */
+enum class NodeKind {
+    COMPANION,
+    REPEATER,
+    ROOM,
+    SENSOR,
+    UNKNOWN,
+    ;
+
+    val label: String
+        get() = when (this) {
+            COMPANION -> "Companion"
+            REPEATER -> "Repeater"
+            ROOM -> "Room server"
+            SENSOR -> "Sensor"
+            UNKNOWN -> "Node"
+        }
+}
+
+fun nodeKindFromMeshCore(type: Int): NodeKind = when (type) {
+    1 -> NodeKind.COMPANION
+    2 -> NodeKind.REPEATER
+    3 -> NodeKind.ROOM
+    4 -> NodeKind.SENSOR
+    else -> NodeKind.UNKNOWN
+}
+
+fun nodeKindFromMeshtasticRole(role: String?): NodeKind = when (role?.uppercase()) {
+    "ROUTER", "ROUTER_CLIENT", "REPEATER", "ROUTER_LATE" -> NodeKind.REPEATER
+    "SENSOR" -> NodeKind.SENSOR
+    null, "" -> NodeKind.COMPANION
+    else -> NodeKind.COMPANION
+}
+
 enum class ConnectionPhase {
     DISCONNECTED,
     SCANNING,
@@ -61,6 +95,7 @@ data class MeshNode(
     val isLocal: Boolean = false,
     val hardwareModel: String? = null,
     val protocol: RadioProtocol = RadioProtocol.MESHTASTIC,
+    val kind: NodeKind = NodeKind.COMPANION,
 ) {
     val displayName: String
         get() = longName.ifBlank { shortName.ifBlank { userId.ifBlank { nodeIdHex(nodeNum) } } }

@@ -4,7 +4,9 @@ import app.ridgelink.core.model.ChannelRole
 import app.ridgelink.core.model.GeoPoint
 import app.ridgelink.core.model.MeshChannel
 import app.ridgelink.core.model.MeshNode
+import app.ridgelink.core.model.NodeKind
 import app.ridgelink.core.model.RadioProtocol
+import app.ridgelink.core.model.nodeKindFromMeshCore
 import app.ridgelink.core.transport.RadioTransport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -87,7 +89,14 @@ class MeshCoreSession(
         _events.emit(MeshCoreEvent.HandshakeProgress("Starting MeshCore companion session"))
         val self = expect(CompanionCodec.appStart()) { it is CompanionFrame.SelfInfo } as CompanionFrame.SelfInfo
         selfName = self.info.name
-        val local = contactNode(self.info.publicKey, self.info.name, self.info.latitude, self.info.longitude, local = true)
+        val local = contactNode(
+            self.info.publicKey,
+            self.info.name,
+            self.info.latitude,
+            self.info.longitude,
+            local = true,
+            kind = NodeKind.COMPANION,
+        )
         _myNodeNum.value = local.nodeNum
         _nodes.value = _nodes.value + (local.nodeNum to local)
         _events.emit(MeshCoreEvent.NodeUpdated(local))
@@ -214,8 +223,14 @@ class MeshCoreSession(
 
     private suspend fun ingestContact(contact: ContactInfo) {
         contactsByPrefix[contact.prefix.joinToString("") { "%02x".format(it) }] = contact
-        val node = contactNode(contact.publicKey, contact.name, contact.latitude, contact.longitude, local = false)
-            .copy(lastHeardEpochSec = contact.lastAdvertEpochSec.takeIf { it > 0 })
+        val node = contactNode(
+            contact.publicKey,
+            contact.name,
+            contact.latitude,
+            contact.longitude,
+            local = false,
+            kind = nodeKindFromMeshCore(contact.type),
+        ).copy(lastHeardEpochSec = contact.lastAdvertEpochSec.takeIf { it > 0 })
         _nodes.value = _nodes.value + (node.nodeNum to node)
         _events.emit(MeshCoreEvent.NodeUpdated(node))
     }
@@ -283,6 +298,7 @@ class MeshCoreSession(
         lat: Double,
         lon: Double,
         local: Boolean,
+        kind: NodeKind = NodeKind.COMPANION,
     ): MeshNode {
         val info = ContactInfo(publicKey, name, lat, lon, 0)
         val position = if (lat != 0.0 || lon != 0.0) GeoPoint(lat, lon) else null
@@ -301,6 +317,7 @@ class MeshCoreSession(
             isLocal = local,
             protocol = RadioProtocol.MESHCORE,
             hardwareModel = if (local) hardwareModel else null,
+            kind = kind,
         )
     }
 

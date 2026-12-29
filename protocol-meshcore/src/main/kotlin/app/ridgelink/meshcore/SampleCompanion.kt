@@ -49,7 +49,7 @@ class SampleCompanion : RadioTransport {
             CompanionCodec.CMD_SET_TIME -> emit(byteArrayOf(CompanionCodec.RESP_OK.toByte()))
             CompanionCodec.CMD_GET_CONTACTS -> {
                 emit(byteArrayOf(CompanionCodec.RESP_CONTACT_START.toByte()))
-                emit(contactFrame(peerKey, "Hilltop", 44.97, -93.07))
+                emit(contactFrame(peerKey, "Hilltop", 44.97, -93.07, type = 2))
                 emit(byteArrayOf(CompanionCodec.RESP_CONTACT_END.toByte()))
             }
             CompanionCodec.CMD_GET_CHANNEL -> {
@@ -109,11 +109,11 @@ class SampleCompanion : RadioTransport {
         return out
     }
 
-    private fun contactFrame(key: ByteArray, name: String, lat: Double, lon: Double): ByteArray {
+    private fun contactFrame(key: ByteArray, name: String, lat: Double, lon: Double, type: Int = 1): ByteArray {
         val out = ByteArray(148)
         out[0] = CompanionCodec.RESP_CONTACT.toByte()
         key.copyInto(out, 1)
-        out[33] = 1
+        out[33] = type.toByte()
         name.toByteArray().copyInto(out, 100)
         CompanionCodec.putInt(out, 132, (System.currentTimeMillis() / 1000).toInt())
         CompanionCodec.putInt(out, 136, (lat * 1_000_000).toInt())

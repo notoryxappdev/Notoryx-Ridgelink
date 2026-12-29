@@ -8,6 +8,7 @@ import app.ridgelink.core.model.GeoPoint
 import app.ridgelink.core.model.MeshChannel
 import app.ridgelink.core.model.MeshNode
 import app.ridgelink.core.model.MessageStatus
+import app.ridgelink.core.model.NodeKind
 import app.ridgelink.core.model.RadioProtocol
 
 fun MeshNode.toEntity() = NodeEntity(
@@ -29,6 +30,7 @@ fun MeshNode.toEntity() = NodeEntity(
     isFavorite = isFavorite,
     isLocal = isLocal,
     hardwareModel = hardwareModel,
+    kind = kind.name,
 )
 
 fun NodeEntity.toModel() = MeshNode(
@@ -48,6 +50,7 @@ fun NodeEntity.toModel() = MeshNode(
     isLocal = isLocal,
     hardwareModel = hardwareModel,
     protocol = runCatching { RadioProtocol.valueOf(protocol) }.getOrDefault(RadioProtocol.MESHTASTIC),
+    kind = runCatching { NodeKind.valueOf(kind) }.getOrDefault(NodeKind.COMPANION),
 )
 
 fun MeshChannel.toEntity(protocol: RadioProtocol = RadioProtocol.MESHTASTIC) = ChannelEntity(

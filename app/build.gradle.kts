@@ -29,8 +29,8 @@ android {
         applicationId = "app.ridgelink"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.5.1"
+        versionCode = 7
+        versionName = "0.5.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -114,7 +114,8 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-    implementation("org.osmdroid:osmdroid-android:6.1.20")
+    implementation("org.maplibre.gl:android-sdk:11.11.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.github.mik3y:usb-serial-for-android:3.8.1")
     implementation("com.google.zxing:core:3.5.3")
 

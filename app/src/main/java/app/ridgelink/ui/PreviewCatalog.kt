@@ -82,7 +82,14 @@ private fun PreviewScaffold(selected: String, content: @Composable () -> Unit) {
 @Composable
 fun PreviewChats() {
     PreviewScaffold("Chats") {
-        Text("Connected · Sample mesh · fw 2.6.11.sample", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.primary)
+        ConnectionStatusChip(
+            app.ridgelink.core.model.ConnectionStatus(
+                phase = app.ridgelink.core.model.ConnectionPhase.CONNECTED,
+                message = "Connected",
+                firmwareVersion = "2.6.11.sample",
+            ),
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
         Text("Channels", modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         SampleUi.channels.forEach { channel ->
             val last = SampleUi.messages.lastOrNull { it.conversation.key == "ch:${channel.index}" }
@@ -103,7 +110,13 @@ fun PreviewChats() {
 @Composable
 fun PreviewNodes() {
     PreviewScaffold("Nodes") {
-        Text("Connected · Sample mesh", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.primary)
+        ConnectionStatusChip(
+            app.ridgelink.core.model.ConnectionStatus(
+                phase = app.ridgelink.core.model.ConnectionPhase.CONNECTED,
+                message = "Connected · Sample mesh",
+            ),
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
         LazyColumn {
             items(SampleUi.nodes) { node ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -125,17 +138,22 @@ fun PreviewNodes() {
 @Preview(name = "Map", showBackground = true, widthDp = 400, heightDp = 820)
 @Composable
 fun PreviewMap() {
-    PreviewScaffold("Map") {
-        Text("Connected · Sample mesh", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.primary)
-        Text("4 nodes with a known position", modifier = Modifier.padding(horizontal = 16.dp))
-        Card(Modifier.padding(16.dp).fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("OpenStreetMap", fontWeight = FontWeight.SemiBold)
-                SampleUi.nodes.filter { it.position != null }.forEach { node ->
-                    Text("${node.displayName}  ${"%.4f".format(node.position!!.latitude)}, ${"%.4f".format(node.position!!.longitude)}")
-                }
-            }
-        }
+    RidgelinkTheme {
+        MapPreviewSurface(zoom = 10.2, showLabels = false, dark = true)
+    }
+}
+
+@Preview(name = "Map detail", showBackground = true, widthDp = 400, heightDp = 820)
+@Composable
+fun PreviewMapDetail() {
+    val nodes = app.ridgelink.core.map.DenseMeshSample.nodes()
+    RidgelinkTheme {
+        MapPreviewSurface(
+            zoom = 14.2,
+            showLabels = true,
+            selected = nodes.first { it.kind == app.ridgelink.core.model.NodeKind.REPEATER && !it.isLocal },
+            dark = true,
+        )
     }
 }
 
@@ -145,7 +163,13 @@ fun PreviewRadio() {
     PreviewScaffold("Radio") {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Radio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text("Connected · Sample mesh · fw 2.6.11.sample", color = MaterialTheme.colorScheme.primary)
+            ConnectionStatusChip(
+                app.ridgelink.core.model.ConnectionStatus(
+                    phase = app.ridgelink.core.model.ConnectionPhase.CONNECTED,
+                    message = "Connected · Sample mesh",
+                    firmwareVersion = "2.6.11.sample",
+                ),
+            )
             RadioConnectActions(
                 scanning = false,
                 permissionsGranted = true,

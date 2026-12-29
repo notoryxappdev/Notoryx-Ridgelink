@@ -31,12 +31,26 @@ Artifacts: protobuf-javalite, protobuf-kotlin-lite, protoc (build)
 License: BSD 3-Clause
 Copyright: Copyright 2008 Google Inc.
 
-osmdroid
---------
-Project: https://github.com/osmdroid/osmdroid
-Artifact: org.osmdroid:osmdroid-android:6.1.20
-License: Apache License 2.0
-Notes: Used to display a slippy map. osmdroid is archived upstream.
+MapLibre Native
+---------------
+Project: https://github.com/maplibre/maplibre-native
+Artifact: org.maplibre.gl:android-sdk:11.11.0
+License: BSD 2-Clause
+Notes: Used by the Android map to render vector styles, clustered node
+markers, and the OpenStreetMap raster fallback.
+
+OpenFreeMap
+-----------
+Project: https://openfreemap.org
+Styles: https://tiles.openfreemap.org/styles/dark
+        https://tiles.openfreemap.org/styles/liberty
+Terms: https://openfreemap.org/tos/
+License: MIT for the OpenFreeMap software. Map data is from OpenStreetMap.
+Attribution shown on the Android map:
+OpenFreeMap © OpenMapTiles Data from OpenStreetMap
+Notes: The public instance needs no API key. Commercial use is allowed.
+Ridgelink does not offer offline map packs. Tile and style requests send a
+Ridgelink User-Agent. The service is provided as-is with no SLA.
 
 OpenStreetMap map data and tiles
 -------------------------------
@@ -45,11 +59,10 @@ Data license: Open Database License (ODbL)
 https://www.openstreetmap.org/copyright
 Tiles: https://tile.openstreetmap.org/{z}/{x}/{y}.png
 Tile usage policy: https://operations.osmfoundation.org/policies/tiles/
-Notes: Ridgelink shows "© OpenStreetMap contributors" on the map, sends a
-Ridgelink User-Agent, caches tiles, and does not offer bulk or offline tile
-download. The public OSM tile service is best-effort and is not a production
-SLA. A widely distributed build should use a dedicated tile provider or
-self-hosted tiles.
+Notes: The desktop map and the Android fallback use OpenStreetMap raster
+tiles, show "© OpenStreetMap contributors" once, send a Ridgelink
+User-Agent, cache tiles, and do not offer bulk or offline tile download.
+The public OSM tile service is best-effort and is not a production SLA.
 
 AndroidX, Jetpack Compose, Room, Navigation, Lifecycle, Activity, Core
 --------------------------------------------------------------------

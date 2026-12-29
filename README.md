@@ -10,7 +10,7 @@ This project is not affiliated with or endorsed by the Meshtastic project.
 
 ## Screenshots
 
-Compose preview renders of the Phase 1 screens with sample-mesh data. The live Map tab uses osmdroid OpenStreetMap tiles on a device and shows the required OpenStreetMap attribution.
+Compose preview renders of the map and other screens with sample-mesh data. The live Android Map tab uses MapLibre Native with OpenFreeMap dark and light styles, and falls back to OpenStreetMap raster tiles.
 
 | Chats | Nodes |
 | --- | --- |
@@ -33,7 +33,7 @@ Compose preview renders of the Phase 1 screens with sample-mesh data. The live M
 - Channel chats and direct messages, with Room persistence, unread counts, and delivery receipts
 - Delivery retry after a NAK, up to three attempts
 - Traceroute with a results view of the toward and back hops
-- OpenStreetMap map (osmdroid) of nodes that share a position, with `© OpenStreetMap contributors` on the map
+- Map of nodes that share a position, with type and network markers, clustering, filters, and one map attribution
 - Meshtastic® config editor: owner, device role, GPS mode, power saving, network, display, Bluetooth, LoRa, MQTT, telemetry, and channels with PSK
 - Channel QR codes and `meshtastic.org/e/` share/import links
 - MeshCore contacts, direct messages, channels, and adverts in the same chats, nodes, and map screens
@@ -135,9 +135,9 @@ MeshCore BLE uses the Nordic UART service. The phone writes companion frames to 
 
 ## Map tiles
 
-The Map tab requests OpenStreetMap Standard tiles from `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, identifies itself with a Ridgelink User-Agent, caches tiles on the device, and shows `© OpenStreetMap contributors` with a link to the copyright page. Ridgelink does not bulk-download tiles or offer offline map packs.
+The Android Map tab loads OpenFreeMap vector styles: `https://tiles.openfreemap.org/styles/dark` in dark theme and `https://tiles.openfreemap.org/styles/liberty` in light theme. OpenFreeMap needs no API key, allows commercial use, and requires attribution. The map shows one line: `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`. Requests send a Ridgelink User-Agent. Ridgelink does not offer offline map packs. See the [OpenFreeMap terms](https://openfreemap.org/tos/).
 
-The public OpenStreetMap tile service is donation-funded and best-effort. A production release with a large user base should switch to a dedicated tile provider or self-hosted tiles. See the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+If the vector style cannot load, the Android map falls back to OpenStreetMap Standard tiles from `https://tile.openstreetmap.org/{z}/{x}/{y}.png` and shows `© OpenStreetMap contributors` once. The desktop map uses those raster tiles, darkened when the system theme is dark, with the same single OpenStreetMap attribution. The public OSM tile service is donation-funded and best-effort. See the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
 
 ## Roadmap
 

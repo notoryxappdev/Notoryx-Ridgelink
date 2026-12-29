@@ -8,7 +8,9 @@ import app.ridgelink.firmware.FirmwareController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import org.osmdroid.config.Configuration
+import okhttp3.OkHttpClient
+import org.maplibre.android.MapLibre
+import org.maplibre.android.module.http.HttpRequestUtil
 
 class RidgelinkApp : Application() {
     lateinit var database: RidgelinkDatabase
@@ -25,13 +27,18 @@ class RidgelinkApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        val osm = Configuration.getInstance()
-        osm.userAgentValue = "Ridgelink/0.5.1 (+https://github.com/notoryxappdev/Notoryx-Ridgelink)"
+        MapLibre.getInstance(this)
+        HttpRequestUtil.setOkHttpClient(
+            OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    val request = chain.request().newBuilder()
+                        .header("User-Agent", MAP_USER_AGENT)
+                        .build()
+                    chain.proceed(request)
+                }
+                .build(),
+        )
         RadioLinkService.ensureChannels(this)
-        osm.osmdroidBasePath = filesDir
-        osm.osmdroidTileCache = cacheDir.resolve("osmdroid")
-        // Honour tile cache headers; keep a local cache so repeat views do not refetch.
-        osm.expirationExtendedDuration = 7L * 24 * 60 * 60 * 1000
         database = RidgelinkDatabase.create(this)
         debugLog = DebugLog(filesDir.resolve("debug-log"))
         debugLog.event("Ridgelink started")
@@ -39,5 +46,9 @@ class RidgelinkApp : Application() {
         firmware = FirmwareController(this, radio, appScope)
         field = FieldController(this, database, radio, appScope)
         radio.onBinary = { from, payload -> field.onBinary(from, payload) }
+    }
+
+    companion object {
+        const val MAP_USER_AGENT = "Ridgelink/0.5.2 (+https://github.com/notoryxappdev/Notoryx-Ridgelink)"
     }
 }

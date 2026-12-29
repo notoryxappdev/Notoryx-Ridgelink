@@ -5,6 +5,7 @@ import app.ridgelink.core.model.GeoPoint
 import app.ridgelink.core.model.MeshChannel
 import app.ridgelink.core.model.MeshNode
 import app.ridgelink.core.model.nodeIdHex
+import app.ridgelink.core.model.nodeKindFromMeshtasticRole
 import org.meshtastic.proto.ChannelProtos
 import org.meshtastic.proto.ConfigProtos
 import org.meshtastic.proto.MeshProtos
@@ -34,6 +35,7 @@ object MeshMapper {
             isFavorite = info.isFavorite,
             isLocal = localNodeNum != null && (info.num.toLong() and 0xFFFF_FFFFL) == localNodeNum,
             hardwareModel = user?.hwModel?.name,
+            kind = nodeKindFromMeshtasticRole(user?.role?.name),
         )
     }
 

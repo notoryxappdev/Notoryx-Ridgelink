@@ -18,13 +18,22 @@ https://github.com/protocolbuffers/protobuf
 License: BSD 3-Clause
 Copyright 2008 Google Inc.
 
-osmdroid
-https://github.com/osmdroid/osmdroid
-License: Apache License 2.0
+MapLibre Native
+https://github.com/maplibre/maplibre-native
+Artifact: org.maplibre.gl:android-sdk:11.11.0
+License: BSD 2-Clause
+
+OpenFreeMap
+https://openfreemap.org
+Terms: https://openfreemap.org/tos/
+License: MIT
+Attribution: OpenFreeMap © OpenMapTiles Data from OpenStreetMap
+The Android map uses the public OpenFreeMap styles. No API key is required.
 
 OpenStreetMap
 Map data © OpenStreetMap contributors, ODbL
 https://www.openstreetmap.org/copyright
+Used by the desktop map and the Android raster fallback.
 
 AndroidX, Jetpack Compose, Room, Navigation
 License: Apache License 2.0
