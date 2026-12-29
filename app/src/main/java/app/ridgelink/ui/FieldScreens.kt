@@ -2,6 +2,8 @@ package app.ridgelink.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.ridgelink.core.aprs.AprsLicense
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FieldScreen(viewModel: MeshViewModel, onBack: () -> Unit) {
     val reticulum by viewModel.reticulum.collectAsStateWithLifecycle()
@@ -76,9 +78,13 @@ fun FieldScreen(viewModel: MeshViewModel, onBack: () -> Unit) {
             Text(reticulum.status)
             Text("Identity ${reticulum.identityHex.take(16)}", style = MaterialTheme.typography.bodySmall)
             Text("LXMF destination ${reticulum.destinationHex}", style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { viewModel.connectSampleReticulum() }) { Text("Sample Reticulum") }
-                OutlinedButton(onClick = { viewModel.disconnectReticulum() }) { Text("Disconnect") }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(onClick = { viewModel.connectSampleReticulum() }) { Text("Sample Reticulum", maxLines = 1, softWrap = false) }
+                OutlinedButton(onClick = { viewModel.disconnectReticulum() }) { Text("Disconnect", maxLines = 1, softWrap = false) }
             }
             OutlinedTextField(host, { host = it }, label = { Text("Reticulum TCP host") }, modifier = Modifier.fillMaxWidth())
             Button(onClick = { viewModel.connectTcpReticulum(host) }) { Text("Connect TCP :4242") }
@@ -112,11 +118,15 @@ fun FieldScreen(viewModel: MeshViewModel, onBack: () -> Unit) {
             Text("Wardriving", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(wardrive.message)
             Text("${points.size} coverage points")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Button(onClick = { if (wardrive.running) viewModel.stopWardrive() else viewModel.startWardrive() }) {
-                    Text(if (wardrive.running) "Stop wardrive" else "Start wardrive")
+                    Text(if (wardrive.running) "Stop wardrive" else "Start wardrive", maxLines = 1, softWrap = false)
                 }
-                OutlinedButton(onClick = { viewModel.clearWardrive() }) { Text("Clear log") }
+                OutlinedButton(onClick = { viewModel.clearWardrive() }) { Text("Clear log", maxLines = 1, softWrap = false) }
             }
 
             Text("APRS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -125,7 +135,7 @@ fun FieldScreen(viewModel: MeshViewModel, onBack: () -> Unit) {
             OutlinedTextField(callsign, { callsign = it.uppercase() }, label = { Text("Callsign") }, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = licensed, onCheckedChange = { licensed = it })
-                Text("I hold a valid amateur radio license for this callsign.")
+                Text("I hold a valid amateur radio license for this callsign.", modifier = Modifier.weight(1f))
             }
             Button(onClick = { viewModel.saveAprsLicense(callsign, licensed) }) { Text("Save license gate") }
             Button(onClick = { viewModel.sendAprsPosition() }, enabled = license.canTransmit) { Text("Send APRS position") }

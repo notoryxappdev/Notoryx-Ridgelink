@@ -23,7 +23,7 @@ class UsbSerialSupport(private val context: Context) {
         val drivers = UsbSerialProber.getDefaultProber().findAllDrivers(usbManager)
         return drivers.map { driver ->
             val device = driver.device
-            val name = device.productName ?: device.deviceName
+            val name = device.productName?.takeIf { it.isNotBlank() } ?: device.deviceName
             val protocol = if (name.contains("MeshCore", ignoreCase = true)) {
                 RadioProtocol.MESHCORE
             } else {

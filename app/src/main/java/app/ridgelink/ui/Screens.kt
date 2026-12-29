@@ -480,30 +480,27 @@ fun RadioScreen(
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { if (scanning) viewModel.stopScan() else viewModel.startScan() },
-                enabled = permissionsGranted,
-            ) { Text(if (scanning) "Stop scan" else "Scan BLE") }
-            OutlinedButton(onClick = { viewModel.connectSample() }) { Text("Sample mesh") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { viewModel.connectSampleMeshCore() }) { Text("Sample MeshCore") }
-            OutlinedButton(onClick = { viewModel.connectBothSamples() }) { Text("Both samples") }
-            OutlinedButton(onClick = { viewModel.refreshUsb() }) { Text("Refresh USB") }
-            if (status.phase == ConnectionPhase.CONNECTED || status.phase == ConnectionPhase.RECONNECTING) {
-                OutlinedButton(onClick = { viewModel.disconnect() }) { Text("Disconnect") }
-            }
-        }
+        RadioConnectActions(
+            scanning = scanning,
+            permissionsGranted = permissionsGranted,
+            connected = status.phase == ConnectionPhase.CONNECTED || status.phase == ConnectionPhase.RECONNECTING,
+            onScan = { if (scanning) viewModel.stopScan() else viewModel.startScan() },
+            onSampleMesh = { viewModel.connectSample() },
+            onSampleMeshCore = { viewModel.connectSampleMeshCore() },
+            onBothSamples = { viewModel.connectBothSamples() },
+            onRefreshUsb = { viewModel.refreshUsb() },
+            onDisconnect = { viewModel.disconnect() },
+        )
         OutlinedTextField(tcpHost, { tcpHost = it }, label = { Text("TCP host") }, modifier = Modifier.fillMaxWidth())
         Button(onClick = { viewModel.connectTcp(tcpHost) }) { Text("Connect TCP :4403") }
-        if (usbDevices.isNotEmpty()) {
+        val visibleUsb = usbDevices.filter { it.address.isNotBlank() || it.name.isNotBlank() }
+        if (visibleUsb.isNotEmpty()) {
             Text("USB serial radios", style = MaterialTheme.typography.titleMedium)
-            usbDevices.forEach { device ->
+            visibleUsb.forEach { device ->
                 Card(Modifier.fillMaxWidth().clickable { viewModel.connectUsb(device) }) {
                     Column(Modifier.padding(12.dp)) {
-                        Text(device.name, fontWeight = FontWeight.Medium)
-                        Text("${device.protocol.name} · USB ${device.address}", style = MaterialTheme.typography.bodySmall)
+                        Text(device.name.ifBlank { "USB serial radio" }, fontWeight = FontWeight.Medium)
+                        Text("${device.protocol.name} · USB ${device.address.ifBlank { "unknown" }}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -517,7 +514,7 @@ fun RadioScreen(
                         .clickable { viewModel.connect(device) },
                 ) {
                     Column(Modifier.padding(12.dp)) {
-                        Text(device.name, fontWeight = FontWeight.Medium)
+                        Text(device.name.ifBlank { device.address.ifBlank { "Nearby radio" } }, fontWeight = FontWeight.Medium)
                         Text(
                             listOfNotNull(device.protocol.name, device.address, device.rssi?.let { "$it dBm" }, if (device.bonded) "bonded" else null)
                                 .joinToString(" · "),
@@ -709,6 +706,37 @@ fun TracerouteScreen(viewModel: MeshViewModel, nodeNum: Long, onBack: () -> Unit
                     Text("${nodes.firstOrNull { it.nodeNum == hop.nodeNum }?.displayName ?: nodeIdHex(hop.nodeNum)} · SNR ${hop.snr ?: "—"}")
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RadioConnectActions(
+    scanning: Boolean,
+    permissionsGranted: Boolean,
+    connected: Boolean,
+    onScan: () -> Unit,
+    onSampleMesh: () -> Unit,
+    onSampleMeshCore: () -> Unit,
+    onBothSamples: () -> Unit,
+    onRefreshUsb: () -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Button(onClick = onScan, enabled = permissionsGranted) {
+            Text(if (scanning) "Stop scan" else "Scan BLE", maxLines = 1, softWrap = false)
+        }
+        OutlinedButton(onClick = onSampleMesh) { Text("Sample mesh", maxLines = 1, softWrap = false) }
+        OutlinedButton(onClick = onSampleMeshCore) { Text("Sample MeshCore", maxLines = 1, softWrap = false) }
+        OutlinedButton(onClick = onBothSamples) { Text("Both samples", maxLines = 1, softWrap = false) }
+        OutlinedButton(onClick = onRefreshUsb) { Text("Refresh USB", maxLines = 1, softWrap = false) }
+        if (connected) {
+            OutlinedButton(onClick = onDisconnect) { Text("Disconnect", maxLines = 1, softWrap = false) }
         }
     }
 }

@@ -115,7 +115,7 @@ fun AboutScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("Include message text in the export")
+                Text("Include message text in the export", modifier = Modifier.weight(1f).padding(end = 8.dp))
                 Switch(
                     checked = includeMessageText,
                     onCheckedChange = { enabled ->

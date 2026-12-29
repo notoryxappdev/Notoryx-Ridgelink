@@ -2,6 +2,8 @@ package app.ridgelink.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +46,7 @@ import app.ridgelink.core.model.ConnectionPhase
 import app.ridgelink.core.model.RadioProtocol
 import app.ridgelink.firmware.FLASH_WARNING
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BridgeScreen(viewModel: MeshViewModel, onBack: () -> Unit) {
     val mesh by viewModel.meshtasticStatus.collectAsStateWithLifecycle()
@@ -94,13 +96,21 @@ fun BridgeScreen(viewModel: MeshViewModel, onBack: () -> Unit) {
             }
             Text("Channel pairs", style = MaterialTheme.typography.titleMedium)
             Text("Meshtastic® channel", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                meshChannels.ifEmpty { listOf() }.forEach { channel ->
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                meshChannels.forEach { channel ->
                     FilterChip(selected = meshIndex == channel.index, onClick = { meshIndex = channel.index }, label = { Text(channel.displayName) })
                 }
             }
             Text("MeshCore channel", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 coreChannels.forEach { channel ->
                     FilterChip(selected = coreIndex == channel.index, onClick = { coreIndex = channel.index }, label = { Text(channel.displayName) })
                 }
@@ -200,7 +210,7 @@ fun FirmwareScreen(viewModel: MeshViewModel, onBack: () -> Unit) {
                     Text("Method: ${firmware.method.name}")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = accepted, onCheckedChange = { accepted = it })
-                        Text("I understand this can brick the radio.")
+                        Text("I understand this can brick the radio.", modifier = Modifier.weight(1f))
                     }
                 }
             },

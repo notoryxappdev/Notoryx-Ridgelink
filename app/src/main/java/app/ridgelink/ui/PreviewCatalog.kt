@@ -2,7 +2,6 @@ package app.ridgelink.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,13 +12,11 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.SettingsInputAntenna
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -142,17 +139,24 @@ fun PreviewMap() {
     }
 }
 
-@Preview(name = "Radio", showBackground = true, widthDp = 400, heightDp = 820)
+@Preview(name = "Radio", showBackground = true, widthDp = 411, heightDp = 820)
 @Composable
 fun PreviewRadio() {
     PreviewScaffold("Radio") {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Radio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text("Connected · Sample mesh · fw 2.6.11.sample", color = MaterialTheme.colorScheme.primary)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {}) { Text("Scan BLE") }
-                OutlinedButton(onClick = {}) { Text("Sample mesh") }
-            }
+            RadioConnectActions(
+                scanning = false,
+                permissionsGranted = true,
+                connected = true,
+                onScan = {},
+                onSampleMesh = {},
+                onSampleMeshCore = {},
+                onBothSamples = {},
+                onRefreshUsb = {},
+                onDisconnect = {},
+            )
             Text("Owner", style = MaterialTheme.typography.titleMedium)
             Text("Ridgelink Demo · RDGE")
             Text("LoRa", style = MaterialTheme.typography.titleMedium)
