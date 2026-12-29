@@ -60,11 +60,12 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Ridgelink", style = MaterialTheme.typography.headlineSmall)
-            Text("Original Android mesh-radio client. Licensed under the GNU GPL v3.0 or later.")
+            Text("Original mesh-radio client for Android, with desktop and web companions. Licensed under the GNU GPL v3.0 or later.")
             MeshtasticLinkText("Compatible with Meshtastic® radios over Bluetooth LE, USB serial, and TCP.")
             Text("Also connects to MeshCore companion radios over BLE and USB.")
             Text("Ridgelink can bridge selected channels between the two radio families and download official Meshtastic firmware from GitHub. Firmware flashing can brick a radio.")
             Text("Reticulum / LXMF, voice notes, wardriving, and APRS are included. APRS transmit stays blocked until a licensed callsign is confirmed.")
+            Text("The desktop client shares the same core and protocol modules. The web client covers chats and radio settings in Chromium browsers.")
             Text("Ridgelink is not affiliated with the Reticulum project.")
             Text(MESHTASTIC_TRADEMARK_NOTICE)
             Text(MESHTASTIC_AFFILIATION_NOTICE)

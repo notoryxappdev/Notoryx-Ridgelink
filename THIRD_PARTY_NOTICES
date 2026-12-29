@@ -97,9 +97,23 @@ License: MIT
 Copyright: Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc.
 Status: Used for Reticulum X25519 and Ed25519 identity operations.
 
+Compose Multiplatform
+---------------------
+Project: https://github.com/JetBrains/compose-multiplatform
+License: Apache License 2.0
+Status: Used by the desktop client UI.
+
+jSerialComm
+-----------
+Project: https://github.com/Fazecast/jSerialComm
+Artifact: com.fazecast:jSerialComm:2.11.0
+License: LGPL-3.0-or-later
+Status: Used by the desktop client for USB serial connections and ESP32 USB
+flashing.
+
 Build tools
 -----------
-Android Gradle Plugin, Gradle, and the Paparazzi screenshot library are used
-to build and test Ridgelink. They are not packaged as application features.
-Their upstream licenses are Apache License 2.0 unless a component states
-otherwise.
+Android Gradle Plugin, Gradle, the Compose Multiplatform Gradle plugin, and
+the Paparazzi screenshot library are used to build and test Ridgelink. They
+are not packaged as application features. Their upstream licenses are Apache
+License 2.0 unless a component states otherwise.

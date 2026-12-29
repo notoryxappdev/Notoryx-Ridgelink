@@ -1,0 +1,9 @@
+{
+  "name": "ridgelink-web",
+  "private": true,
+  "type": "module",
+  "description": "Static Ridgelink web client for Chromium Web Serial and Web Bluetooth",
+  "scripts": {
+    "test": "node --test tests/protocol.test.mjs"
+  }
+}

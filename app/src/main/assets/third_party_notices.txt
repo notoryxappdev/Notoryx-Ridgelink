@@ -53,3 +53,13 @@ Bouncy Castle
 https://www.bouncycastle.org
 License: MIT
 Used for Reticulum identity cryptography.
+
+Compose Multiplatform
+https://github.com/JetBrains/compose-multiplatform
+License: Apache License 2.0
+Used by the desktop client.
+
+jSerialComm
+https://github.com/Fazecast/jSerialComm
+License: LGPL-3.0-or-later
+Used by the desktop client for USB serial connections.

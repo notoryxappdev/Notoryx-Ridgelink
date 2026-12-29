@@ -1,0 +1,100 @@
+:root {
+  --forest: #1b4d3e;
+  --gold: #c9a227;
+  --mist: #f4f1e8;
+  --ink: #18211e;
+  --card: #ffffff;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", sans-serif;
+  background: var(--mist);
+  color: var(--ink);
+}
+
+header, .connect, nav, main, footer {
+  padding: 16px 20px;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--forest);
+  color: white;
+}
+
+header a { color: #f3e3a1; }
+
+h1, h2, h3 { margin: 0 0 8px; }
+
+.lede, .hint, footer { font-size: 0.95rem; }
+
+.connect, nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+button {
+  background: var(--forest);
+  color: white;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+nav button { background: #d7e4dc; color: var(--ink); }
+nav button.active { background: var(--gold); }
+
+.pane { display: grid; gap: 16px; }
+#pane-chats { grid-template-columns: 220px 1fr; }
+#pane-chats.hidden,
+#pane-radio.hidden,
+#pane-about.hidden { display: none; }
+
+aside, .thread, #pane-radio, #pane-about {
+  background: var(--card);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+#channels, #messages { list-style: none; padding: 0; margin: 0; }
+#channels li, #messages li { padding: 8px 0; border-bottom: 1px solid #e4ede8; }
+#channels li { cursor: pointer; }
+#channels li.active { font-weight: 700; }
+
+#send-form { display: grid; gap: 8px; grid-template-columns: 1fr auto; margin-top: 12px; }
+#pane-radio:not(.hidden) { display: grid; gap: 8px; }
+
+input {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #c5d2cb;
+  border-radius: 8px;
+}
+
+pre, p, h2, h3, a {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  white-space: pre-wrap;
+  background: #f7f4ea;
+  padding: 12px;
+  border-radius: 8px;
+}
+
+footer { color: #3d4a45; }
+
+@media (max-width: 720px) {
+  header { flex-direction: column; }
+  #pane-chats { grid-template-columns: 1fr; }
+  body { overflow-x: hidden; }
+}

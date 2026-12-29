@@ -1,8 +1,8 @@
 # Ridgelink
 
-Ridgelink is an original Android mesh-radio client for [Meshtastic®](https://meshtastic.org) LoRa radios and MeshCore companion radios.
+Ridgelink is an original mesh-radio client for [Meshtastic®](https://meshtastic.org) LoRa radios and MeshCore companion radios. The Android app is the full client. A Compose Multiplatform desktop client and a static Chromium web client share the same protocol work.
 
-Phase 4 talks to Meshtastic® radios over Bluetooth LE, USB serial, and TCP port 4403, using the public PhoneAPI and the published [`meshtastic/protobufs`](https://github.com/meshtastic/protobufs) definitions. MeshCore companion radios connect over BLE and USB using the public companion protocol. Both radios can stay connected so selected channels can be bridged.
+Phase 5 talks to Meshtastic® radios over Bluetooth LE, USB serial, and TCP port 4403, using the public PhoneAPI and the published [`meshtastic/protobufs`](https://github.com/meshtastic/protobufs) definitions. MeshCore companion radios connect over BLE and USB using the public companion protocol. Both radios can stay connected so selected channels can be bridged.
 
 Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.
 
@@ -20,7 +20,7 @@ Compose preview renders of the Phase 1 screens with sample-mesh data. The live M
 | --- | --- |
 | ![Map](docs/screenshots/map.png) | ![Radio](docs/screenshots/radio.png) |
 
-## Features (Phase 4)
+## Features (Phase 5)
 
 - Scan for Meshtastic® radios over Bluetooth LE (service `6ba1b218-15a8-461f-9fa8-5dcae273eafd`)
 - Scan for MeshCore companion radios over Bluetooth LE (UART service `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`)
@@ -47,6 +47,9 @@ Compose preview renders of the Phase 1 screens with sample-mesh data. The live M
 - Short voice notes over LoRa using IMA ADPCM fragments on the Meshtastic® private app port
 - Wardriving logs of heard nodes with GPS, plus coverage points on the map
 - APRS receive and map display, with a license and callsign gate before any APRS transmit
+- Desktop client with chats, nodes, map, radio settings, bridge, and firmware
+- Desktop USB serial and TCP connections, plus Bluetooth LE on Linux when BlueZ and an adapter are present
+- Static web client for chats and radio settings using Web Serial and Web Bluetooth in Chromium browsers
 
 ## Architecture
 
@@ -57,6 +60,8 @@ Compose preview renders of the Phase 1 screens with sample-mesh data. The live M
 | `:protocol-meshcore` | MeshCore companion codec, session, USB framing, sample companion |
 | `:protocol-reticulum` | Original Reticulum packet/HDLC codec, identity, LXMF packing, sample peer, TCP interface |
 | `:app` | Compose UI, BLE/USB/TCP transports, Room database, foreground service, notifications, bridge UI, firmware download and flash flows, field tools |
+| `:desktop` | Compose Multiplatform desktop client sharing `:core` and the protocol modules |
+| `web/` | Static Chromium client for chats and radio settings. Not published. |
 
 USB serial and TCP reuse `StreamFramer` for Meshtastic®. MeshCore USB uses the public `<` / `>` length-prefixed companion framing.
 
@@ -65,12 +70,17 @@ USB serial and TCP reuse `StreamFramer` for Meshtastic®. MeshCore USB uses the 
 - JDK 17
 - Android SDK platform 35 and build-tools 35
 - A phone with Bluetooth LE (sample modes work without a radio)
+- For the desktop client: a JDK 17 desktop session
+- For the web client: Node 22 for tests, and Chrome or Edge to open the static files
 
 ## Build
 
 ```bash
 ./gradlew assembleDebug
 ./gradlew test
+./gradlew :desktop:run
+./gradlew :desktop:createDistributable
+cd web && node --test tests/protocol.test.mjs
 ```
 
 The debug APK is written to:
@@ -78,6 +88,19 @@ The debug APK is written to:
 ```text
 app/build/outputs/apk/debug/app-debug.apk
 ```
+
+Desktop packages:
+
+```bash
+./gradlew :desktop:packageDeb
+./gradlew :desktop:packageMsi
+./gradlew :desktop:packageExe
+./gradlew :desktop:packageDmg
+```
+
+`packageDeb` runs on Linux. `packageMsi` and `packageExe` need a Windows runner. `packageDmg` needs a macOS runner. Preview desktop packages are unsigned.
+
+The web client lives in `web/` as static files. It is not published. Hosting it later needs a static HTTPS host, because Web Serial and Web Bluetooth require a secure context, plus a Chromium browser. No backend or secrets are required.
 
 The debug build uses application id `app.ridgelink.debug`.
 
@@ -119,15 +142,15 @@ The public OpenStreetMap tile service is donation-funded and best-effort. A prod
 - Bridge selected channels between Meshtastic® and MeshCore
 - Firmware download and install for supported boards
 
-**Phase 4 — field tools** (this release)
+**Phase 4 — field tools**
 - Reticulum / LXMF
 - Voice notes over LoRa
 - Wardriving and coverage logs
 - APRS for licensed operators
 
-**Phase 5 — other clients**
+**Phase 5 — other clients** (this release)
 - Desktop (Compose) client sharing `:core` and the protocol modules
-- Optional later web client on the same core, not a publication of this Android app as a website
+- Static web client for chats and radio settings, not published as a hosted site
 
 ## License
 

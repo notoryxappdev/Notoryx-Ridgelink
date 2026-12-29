@@ -1,0 +1,42 @@
+Ridgelink third-party notices
+
+Ridgelink is licensed under the GNU General Public License v3.0 or later.
+Source: https://github.com/notoryxappdev/Notoryx-Ridgelink
+
+Meshtastic® protobuf definitions
+https://github.com/meshtastic/protobufs
+License: GPL-3.0
+Vendored under protocol-meshtastic/src/main/proto/
+Firmware images are downloaded at runtime from official GitHub releases and are not bundled.
+
+Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.
+
+This project is not affiliated with or endorsed by the Meshtastic project.
+
+Google Protocol Buffers
+https://github.com/protocolbuffers/protobuf
+License: BSD 3-Clause
+Copyright 2008 Google Inc.
+
+OpenStreetMap
+Map data © OpenStreetMap contributors, ODbL
+https://www.openstreetmap.org/copyright
+
+Jetpack Compose and Compose Multiplatform
+License: Apache License 2.0
+
+Kotlin and kotlinx.coroutines
+License: Apache License 2.0
+
+jSerialComm
+https://github.com/Fazecast/jSerialComm
+Artifact: com.fazecast:jSerialComm:2.11.0
+License: LGPL-3.0-or-later
+Used by the desktop client for USB serial connections and ESP32 USB flashing.
+
+MeshCore
+https://github.com/meshcore-dev/MeshCore
+License: MIT
+Copyright (c) 2025 Scott Powell / rippleradios.com
+Ridgelink implements the public MeshCore companion protocol.
+Ridgelink does not vendor MeshCore firmware.
