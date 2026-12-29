@@ -21,6 +21,7 @@ sealed class MeshEvent {
         val rssi: Int?,
     ) : MeshEvent()
     data class DeliveryUpdated(val packetId: Long, val success: Boolean, val detail: String) : MeshEvent()
+    data class TracerouteUpdated(val result: app.ridgelink.core.model.TracerouteResult) : MeshEvent()
     data class RadioRebooted(val reason: String) : MeshEvent()
     data class ProtocolWarning(val message: String) : MeshEvent()
 }

@@ -2,6 +2,7 @@ pluginManagement {
     repositories {
         google()
         mavenCentral()
+        maven("https://jitpack.io")
         gradlePluginPortal()
     }
 }
@@ -11,6 +12,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven("https://jitpack.io")
     }
 }
 
@@ -18,4 +20,5 @@ rootProject.name = "Ridgelink"
 
 include(":core")
 include(":protocol-meshtastic")
+include(":protocol-meshcore")
 include(":app")

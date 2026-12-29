@@ -8,8 +8,10 @@ import app.ridgelink.core.model.GeoPoint
 import app.ridgelink.core.model.MeshChannel
 import app.ridgelink.core.model.MeshNode
 import app.ridgelink.core.model.MessageStatus
+import app.ridgelink.core.model.RadioProtocol
 
 fun MeshNode.toEntity() = NodeEntity(
+    protocol = protocol.name,
     nodeNum = nodeNum,
     userId = userId,
     longName = longName,
@@ -45,9 +47,11 @@ fun NodeEntity.toModel() = MeshNode(
     isFavorite = isFavorite,
     isLocal = isLocal,
     hardwareModel = hardwareModel,
+    protocol = runCatching { RadioProtocol.valueOf(protocol) }.getOrDefault(RadioProtocol.MESHTASTIC),
 )
 
-fun MeshChannel.toEntity() = ChannelEntity(
+fun MeshChannel.toEntity(protocol: RadioProtocol = RadioProtocol.MESHTASTIC) = ChannelEntity(
+    protocol = protocol.name,
     index = index,
     name = name,
     role = role.name,
@@ -78,6 +82,8 @@ fun ChatMessage.toEntity() = MessageEntity(
     status = status.name,
     snr = snr,
     packetId = packetId,
+    retryCount = retryCount,
+    protocol = protocol.name,
 )
 
 fun MessageEntity.toModel() = ChatMessage(
@@ -95,4 +101,6 @@ fun MessageEntity.toModel() = ChatMessage(
     status = runCatching { MessageStatus.valueOf(status) }.getOrDefault(MessageStatus.RECEIVED),
     snr = snr,
     packetId = packetId,
+    retryCount = retryCount,
+    protocol = runCatching { RadioProtocol.valueOf(protocol) }.getOrDefault(RadioProtocol.MESHTASTIC),
 )

@@ -21,18 +21,21 @@ class MainActivity : ComponentActivity() {
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
-        permissionsGranted = result.values.all { it }
+        permissionsGranted = requiredPermissions().all { result[it] == true || checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         permissionsGranted = hasBlePermissions()
+        if (!permissionsGranted || needsNotificationPermission()) {
+            permissionLauncher.launch(requiredPermissions() + notificationPermissions())
+        }
         setContent {
             RidgelinkTheme {
                 RidgelinkRoot(
                     viewModel = viewModel,
                     permissionsGranted = permissionsGranted,
-                    onRequestPermissions = { permissionLauncher.launch(requiredPermissions()) },
+                    onRequestPermissions = { permissionLauncher.launch(requiredPermissions() + notificationPermissions()) },
                 )
             }
         }
@@ -41,6 +44,10 @@ class MainActivity : ComponentActivity() {
     private fun hasBlePermissions(): Boolean = requiredPermissions().all {
         checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED
     }
+
+    private fun needsNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
 
     private fun requiredPermissions(): Array<String> {
         return if (Build.VERSION.SDK_INT >= 31) {
@@ -56,4 +63,7 @@ class MainActivity : ComponentActivity() {
             )
         }
     }
+
+    private fun notificationPermissions(): Array<String> =
+        if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()
 }

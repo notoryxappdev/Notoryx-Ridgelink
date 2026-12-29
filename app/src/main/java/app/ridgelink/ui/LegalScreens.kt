@@ -61,7 +61,8 @@ fun AboutScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
         ) {
             Text("Ridgelink", style = MaterialTheme.typography.headlineSmall)
             Text("Original Android mesh-radio client. Licensed under the GNU GPL v3.0 or later.")
-            MeshtasticLinkText("Compatible with Meshtastic® radios over Bluetooth LE.")
+            MeshtasticLinkText("Compatible with Meshtastic® radios over Bluetooth LE, USB serial, and TCP.")
+            Text("Also connects to MeshCore companion radios over BLE and USB.")
             Text(MESHTASTIC_TRADEMARK_NOTICE)
             Text(MESHTASTIC_AFFILIATION_NOTICE)
             Text("Ridgelink is not affiliated with MeshCore.")

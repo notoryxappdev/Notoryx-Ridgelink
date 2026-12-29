@@ -52,6 +52,14 @@ class MeshtasticSession(
 
     private var loraConfig: ConfigProtos.Config.LoRaConfig =
         ConfigProtos.Config.LoRaConfig.getDefaultInstance()
+    private var deviceConfig = ConfigProtos.Config.DeviceConfig.getDefaultInstance()
+    private var positionConfig = ConfigProtos.Config.PositionConfig.getDefaultInstance()
+    private var powerConfig = ConfigProtos.Config.PowerConfig.getDefaultInstance()
+    private var networkConfig = ConfigProtos.Config.NetworkConfig.getDefaultInstance()
+    private var displayConfig = ConfigProtos.Config.DisplayConfig.getDefaultInstance()
+    private var bluetoothConfig = ConfigProtos.Config.BluetoothConfig.getDefaultInstance()
+    private var mqttEnabled = false
+    private var telemetryIntervalSecs = 0
     private var ownerLongName: String = ""
     private var ownerShortName: String = ""
     private var sessionPasskey: ByteArray = ByteArray(0)
@@ -125,6 +133,94 @@ class MeshtasticSession(
             sessionPasskey = sessionPasskey,
         )
         send(MeshCodec.adminPacket(me.toInt(), me.toInt(), nextPacketId().toInt(), admin))
+    }
+
+    suspend fun sendTraceroute(target: Long): Long {
+        val from = _myNodeNum.value ?: error("Radio is not ready")
+        val packetId = nextPacketId()
+        send(
+            MeshCodec.traceroutePacket(
+                from = from.toInt(),
+                to = target.toInt(),
+                packetId = packetId.toInt(),
+                hopLimit = _config.value.hopLimit.coerceAtLeast(1),
+            ),
+        )
+        return packetId
+    }
+
+    fun channelShareUrl(): String = ChannelShare.encode(channels.values.toList(), loraConfig)
+
+    suspend fun importChannelUrl(url: String) {
+        val decoded = ChannelShare.decode(url)
+        decoded.channels.forEach { setChannel(it) }
+        if (decoded.lora.region != ConfigProtos.Config.LoRaConfig.RegionCode.UNSET) {
+            setRadio(
+                MeshMapper.regionName(decoded.lora.region),
+                MeshMapper.presetName(decoded.lora.modemPreset),
+                decoded.lora.hopLimit.takeIf { it != 0 } ?: _config.value.hopLimit,
+            )
+        }
+    }
+
+    suspend fun setDeviceRole(role: String) {
+        val parsed = ConfigProtos.Config.DeviceConfig.Role.entries.firstOrNull { it.name == role }
+            ?: ConfigProtos.Config.DeviceConfig.Role.CLIENT
+        deviceConfig = deviceConfig.toBuilder().setRole(parsed).build()
+        writeConfig(ConfigProtos.Config.newBuilder().setDevice(deviceConfig).build())
+    }
+
+    suspend fun setGpsMode(mode: String) {
+        val parsed = ConfigProtos.Config.PositionConfig.GpsMode.entries.firstOrNull { it.name == mode }
+            ?: ConfigProtos.Config.PositionConfig.GpsMode.DISABLED
+        positionConfig = positionConfig.toBuilder().setGpsMode(parsed).build()
+        writeConfig(ConfigProtos.Config.newBuilder().setPosition(positionConfig).build())
+    }
+
+    suspend fun setPowerSaving(enabled: Boolean) {
+        powerConfig = powerConfig.toBuilder().setIsPowerSaving(enabled).build()
+        writeConfig(ConfigProtos.Config.newBuilder().setPower(powerConfig).build())
+    }
+
+    suspend fun setNetwork(enabled: Boolean, ssid: String, psk: String) {
+        val builder = networkConfig.toBuilder().setWifiEnabled(enabled).setWifiSsid(ssid)
+        if (psk.isNotBlank()) builder.wifiPsk = psk
+        networkConfig = builder.build()
+        writeConfig(ConfigProtos.Config.newBuilder().setNetwork(networkConfig).build())
+    }
+
+    suspend fun setScreenOnSecs(seconds: Int) {
+        displayConfig = displayConfig.toBuilder().setScreenOnSecs(seconds).build()
+        writeConfig(ConfigProtos.Config.newBuilder().setDisplay(displayConfig).build())
+    }
+
+    suspend fun setBluetooth(enabled: Boolean, pin: Int) {
+        bluetoothConfig = bluetoothConfig.toBuilder().setEnabled(enabled).setFixedPin(pin).build()
+        writeConfig(ConfigProtos.Config.newBuilder().setBluetooth(bluetoothConfig).build())
+    }
+
+    suspend fun setMqttEnabled(enabled: Boolean) {
+        mqttEnabled = enabled
+        val module = org.meshtastic.proto.ModuleConfigProtos.ModuleConfig.newBuilder()
+            .setMqtt(
+                org.meshtastic.proto.ModuleConfigProtos.ModuleConfig.MQTTConfig.newBuilder()
+                    .setEnabled(enabled)
+                    .build(),
+            )
+            .build()
+        writeModule(module)
+    }
+
+    suspend fun setTelemetryInterval(seconds: Int) {
+        telemetryIntervalSecs = seconds
+        val module = org.meshtastic.proto.ModuleConfigProtos.ModuleConfig.newBuilder()
+            .setTelemetry(
+                org.meshtastic.proto.ModuleConfigProtos.ModuleConfig.TelemetryConfig.newBuilder()
+                    .setDeviceUpdateInterval(seconds)
+                    .build(),
+            )
+            .build()
+        writeModule(module)
     }
 
     suspend fun setChannel(channel: MeshChannel) {
@@ -207,6 +303,7 @@ class MeshtasticSession(
                             wantResponse = true,
                         ),
                     )
+                    requestStoredConfigs(me)
                     _events.emit(MeshEvent.HandshakeComplete(me))
                 }
             }
@@ -226,10 +323,14 @@ class MeshtasticSession(
     }
 
     private suspend fun ingestConfig(config: ConfigProtos.Config) {
-        if (config.hasLora()) {
-            loraConfig = config.lora
-            publishConfig()
-        }
+        if (config.hasLora()) loraConfig = config.lora
+        if (config.hasDevice()) deviceConfig = config.device
+        if (config.hasPosition()) positionConfig = config.position
+        if (config.hasPower()) powerConfig = config.power
+        if (config.hasNetwork()) networkConfig = config.network
+        if (config.hasDisplay()) displayConfig = config.display
+        if (config.hasBluetooth()) bluetoothConfig = config.bluetooth
+        publishConfig()
     }
 
     private suspend fun ingestChannel(channel: org.meshtastic.proto.ChannelProtos.Channel) {
@@ -279,6 +380,7 @@ class MeshtasticSession(
             }
             Portnums.PortNum.ADMIN_APP -> ingestAdmin(decoded.payload)
             Portnums.PortNum.ROUTING_APP -> ingestRouting(packet)
+            Portnums.PortNum.TRACEROUTE_APP -> ingestTraceroute(packet)
             else -> Unit
         }
     }
@@ -294,6 +396,34 @@ class MeshtasticSession(
             ownerShortName = user.shortName
             publishConfig()
         }
+        if (admin.hasGetConfigResponse()) ingestConfig(admin.getConfigResponse)
+        if (admin.hasGetModuleConfigResponse()) ingestModule(admin.getModuleConfigResponse)
+    }
+
+    private suspend fun ingestModule(module: org.meshtastic.proto.ModuleConfigProtos.ModuleConfig) {
+        if (module.hasMqtt()) mqttEnabled = module.mqtt.enabled
+        if (module.hasTelemetry()) telemetryIntervalSecs = module.telemetry.deviceUpdateInterval
+        publishConfig()
+    }
+
+    private suspend fun ingestTraceroute(packet: MeshProtos.MeshPacket) {
+        val discovery = runCatching { MeshProtos.RouteDiscovery.parseFrom(packet.decoded.payload) }.getOrNull() ?: return
+        fun hops(nodes: List<Int>, snrs: List<Int>) = nodes.mapIndexed { index, node ->
+            app.ridgelink.core.model.TracerouteHop(
+                nodeNum = MeshMapper.unsigned(node),
+                snr = snrs.getOrNull(index)?.let { it / 4f },
+            )
+        }
+        _events.emit(
+            MeshEvent.TracerouteUpdated(
+                app.ridgelink.core.model.TracerouteResult(
+                    targetNode = MeshMapper.unsigned(packet.from),
+                    towards = hops(discovery.routeList, discovery.snrTowardsList),
+                    back = hops(discovery.routeBackList, discovery.snrBackList),
+                    completedAtEpochMs = clockMs(),
+                ),
+            ),
+        )
     }
 
     private suspend fun ingestRouting(packet: MeshProtos.MeshPacket) {
@@ -387,9 +517,74 @@ class MeshtasticSession(
             txPower = loraConfig.txPower,
             usePreset = loraConfig.usePreset,
             channels = channels.values.sortedBy { it.index },
+            deviceRole = deviceConfig.role.name,
+            gpsMode = positionConfig.gpsMode.name,
+            powerSaving = powerConfig.isPowerSaving,
+            wifiEnabled = networkConfig.wifiEnabled,
+            wifiSsid = networkConfig.wifiSsid,
+            screenOnSecs = displayConfig.screenOnSecs,
+            bluetoothEnabled = bluetoothConfig.enabled,
+            bluetoothPin = bluetoothConfig.fixedPin,
+            mqttEnabled = mqttEnabled,
+            telemetryIntervalSecs = telemetryIntervalSecs,
         )
         _config.value = snapshot
         _events.emit(MeshEvent.ConfigUpdated(snapshot))
+    }
+
+    private suspend fun requestStoredConfigs(me: Long) {
+        val types = listOf(
+            org.meshtastic.proto.AdminProtos.AdminMessage.ConfigType.DEVICE_CONFIG,
+            org.meshtastic.proto.AdminProtos.AdminMessage.ConfigType.POSITION_CONFIG,
+            org.meshtastic.proto.AdminProtos.AdminMessage.ConfigType.POWER_CONFIG,
+            org.meshtastic.proto.AdminProtos.AdminMessage.ConfigType.NETWORK_CONFIG,
+            org.meshtastic.proto.AdminProtos.AdminMessage.ConfigType.DISPLAY_CONFIG,
+            org.meshtastic.proto.AdminProtos.AdminMessage.ConfigType.BLUETOOTH_CONFIG,
+        )
+        types.forEach { type ->
+            send(
+                MeshCodec.adminPacket(
+                    me.toInt(),
+                    me.toInt(),
+                    nextPacketId().toInt(),
+                    MeshCodec.getConfigRequest(type, sessionPasskey),
+                    wantResponse = true,
+                ),
+            )
+        }
+        listOf(
+            org.meshtastic.proto.AdminProtos.AdminMessage.ModuleConfigType.MQTT_CONFIG,
+            org.meshtastic.proto.AdminProtos.AdminMessage.ModuleConfigType.TELEMETRY_CONFIG,
+        ).forEach { type ->
+            send(
+                MeshCodec.adminPacket(
+                    me.toInt(),
+                    me.toInt(),
+                    nextPacketId().toInt(),
+                    MeshCodec.getModuleConfigRequest(type, sessionPasskey),
+                    wantResponse = true,
+                ),
+            )
+        }
+    }
+
+    private suspend fun writeConfig(config: ConfigProtos.Config) {
+        val me = _myNodeNum.value ?: error("Radio is not ready")
+        send(MeshCodec.adminPacket(me.toInt(), me.toInt(), nextPacketId().toInt(), MeshCodec.setConfig(config, sessionPasskey)))
+        ingestConfig(config)
+    }
+
+    private suspend fun writeModule(module: org.meshtastic.proto.ModuleConfigProtos.ModuleConfig) {
+        val me = _myNodeNum.value ?: error("Radio is not ready")
+        send(
+            MeshCodec.adminPacket(
+                me.toInt(),
+                me.toInt(),
+                nextPacketId().toInt(),
+                MeshCodec.setModuleConfig(module, sessionPasskey),
+            ),
+        )
+        ingestModule(module)
     }
 
     private suspend fun send(message: MeshProtos.ToRadio) {

@@ -34,8 +34,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -96,6 +99,8 @@ fun ChatsScreen(viewModel: MeshViewModel, onOpen: (String) -> Unit, onNeedRadio:
     val channels by viewModel.channels.collectAsStateWithLifecycle()
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val nodes by viewModel.nodes.collectAsStateWithLifecycle()
+    val unread by viewModel.unreadCounts.collectAsStateWithLifecycle()
+    val protocol by viewModel.activeProtocol.collectAsStateWithLifecycle()
     val directs = messages.filter { it.conversation.kind == ConversationKind.DIRECT }
         .map { it.conversation.key }
         .distinct()
@@ -109,12 +114,14 @@ fun ChatsScreen(viewModel: MeshViewModel, onOpen: (String) -> Unit, onNeedRadio:
         LazyColumn(Modifier.fillMaxSize()) {
             item { SectionLabel("Channels") }
             items(channels.filter { it.role != ChannelRole.DISABLED }) { channel ->
-                val last = messages.lastOrNull { it.conversation.key == "ch:${channel.index}" }
+                val key = if (protocol == app.ridgelink.core.model.RadioProtocol.MESHCORE) "mc:ch:${channel.index}" else "ch:${channel.index}"
+                val last = messages.lastOrNull { it.conversation.key == key }
+                val count = unread[key] ?: 0
                 ChatRow(
-                    title = channel.displayName,
+                    title = channel.displayName + if (count > 0) " · $count unread" else "",
                     subtitle = last?.text ?: "No messages yet",
                     meta = last?.let { formatTime(it.timestampEpochMs) } ?: channel.role.name.lowercase(),
-                    onClick = { onOpen("ch_${channel.index}") },
+                    onClick = { onOpen(key.replace(':', '_')) },
                 )
             }
             item { SectionLabel("Direct messages") }
@@ -128,14 +135,15 @@ fun ChatsScreen(viewModel: MeshViewModel, onOpen: (String) -> Unit, onNeedRadio:
                 }
             }
             items(directs) { key ->
-                val nodeNum = key.removePrefix("dm:").toLongOrNull() ?: 0L
+                val nodeNum = key.substringAfterLast(':').toLongOrNull() ?: 0L
                 val node = nodes.firstOrNull { it.nodeNum == nodeNum }
                 val last = messages.lastOrNull { it.conversation.key == key }
+                val count = unread[key] ?: 0
                 ChatRow(
-                    title = node?.displayName ?: nodeIdHex(nodeNum),
+                    title = (node?.displayName ?: nodeIdHex(nodeNum)) + if (count > 0) " · $count unread" else "",
                     subtitle = last?.text ?: "",
                     meta = last?.let { formatTime(it.timestampEpochMs) }.orEmpty(),
-                    onClick = { onOpen("dm_$nodeNum") },
+                    onClick = { onOpen(key.replace(':', '_')) },
                 )
             }
         }
@@ -151,13 +159,14 @@ fun ConversationScreen(viewModel: MeshViewModel, conversationKey: String, onBack
     val channels by viewModel.channels.collectAsStateWithLifecycle()
     val thread = messages.filter { it.conversation.key == key }
     var draft by remember { mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(key) { viewModel.markRead(key) }
     val title = when {
-        key.startsWith("ch:") -> {
-            val index = key.removePrefix("ch:").toIntOrNull() ?: 0
+        key.startsWith("ch:") || key.startsWith("mc:ch:") -> {
+            val index = key.substringAfterLast(':').toIntOrNull() ?: 0
             channels.firstOrNull { it.index == index }?.displayName ?: "Channel $index"
         }
-        key.startsWith("dm:") -> {
-            val num = key.removePrefix("dm:").toLongOrNull() ?: 0L
+        key.startsWith("dm:") || key.startsWith("mc:dm:") -> {
+            val num = key.substringAfterLast(':').toLongOrNull() ?: 0L
             nodes.firstOrNull { it.nodeNum == num }?.displayName ?: nodeIdHex(num)
         }
         else -> "Chat"
@@ -208,10 +217,10 @@ fun ConversationScreen(viewModel: MeshViewModel, conversationKey: String, onBack
                     onClick = {
                         val text = draft.trim()
                         if (text.isEmpty()) return@IconButton
-                        if (key.startsWith("ch:")) {
-                            viewModel.sendChannel(key.removePrefix("ch:").toInt(), text)
-                        } else if (key.startsWith("dm:")) {
-                            viewModel.sendDirect(key.removePrefix("dm:").toLong(), text)
+                        if (key.startsWith("ch:") || key.startsWith("mc:ch:")) {
+                            viewModel.sendChannel(key.substringAfterLast(':').toInt(), text)
+                        } else if (key.startsWith("dm:") || key.startsWith("mc:dm:")) {
+                            viewModel.sendDirect(key.substringAfterLast(':').toLong(), text)
                         }
                         draft = ""
                     },
@@ -239,7 +248,7 @@ fun NodesScreen(viewModel: MeshViewModel, onOpen: (Long) -> Unit, onNeedRadio: (
             return
         }
         LazyColumn {
-            items(nodes, key = { it.nodeNum }) { node ->
+            items(nodes, key = { "${it.protocol}:${it.nodeNum}" }) { node ->
                 NodeRow(node) { onOpen(node.nodeNum) }
             }
         }
@@ -252,7 +261,8 @@ fun NodeDetailScreen(
     viewModel: MeshViewModel,
     nodeNum: Long,
     onBack: () -> Unit,
-    onMessage: () -> Unit,
+    onMessage: (String) -> Unit,
+    onTraceroute: () -> Unit,
 ) {
     val nodes by viewModel.nodes.collectAsStateWithLifecycle()
     val node = nodes.firstOrNull { it.nodeNum == nodeNum }
@@ -291,8 +301,18 @@ fun NodeDetailScreen(
             )
             Detail("Hardware", node.hardwareModel ?: "—")
             Spacer(Modifier.height(16.dp))
+            Detail("Protocol", node.protocol.name)
             if (!node.isLocal) {
-                Button(onClick = onMessage) { Text("Direct message") }
+                val dmKey = if (node.protocol == app.ridgelink.core.model.RadioProtocol.MESHCORE) {
+                    "mc_dm_${node.nodeNum}"
+                } else {
+                    "dm_${node.nodeNum}"
+                }
+                Button(onClick = { onMessage(dmKey) }) { Text("Direct message") }
+                if (node.protocol == app.ridgelink.core.model.RadioProtocol.MESHTASTIC) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = onTraceroute) { Text("Traceroute") }
+                }
             }
         }
     }
@@ -380,11 +400,23 @@ fun RadioScreen(
     val devices by viewModel.devices.collectAsStateWithLifecycle()
     val scanning by viewModel.scanning.collectAsStateWithLifecycle()
     val config by viewModel.config.collectAsStateWithLifecycle()
+    val usbDevices by viewModel.usbDevices.collectAsStateWithLifecycle()
+    val protocol by viewModel.activeProtocol.collectAsStateWithLifecycle()
     var longName by remember(config.ownerLongName) { mutableStateOf(config.ownerLongName) }
     var shortName by remember(config.ownerShortName) { mutableStateOf(config.ownerShortName) }
     var region by remember(config.regionCode) { mutableStateOf(config.regionCode) }
     var preset by remember(config.modemPreset) { mutableStateOf(config.modemPreset) }
     var hopLimit by remember(config.hopLimit) { mutableIntStateOf(config.hopLimit) }
+    var tcpHost by remember { mutableStateOf("192.168.1.1") }
+    var role by remember(config.deviceRole) { mutableStateOf(config.deviceRole) }
+    var gpsMode by remember(config.gpsMode) { mutableStateOf(config.gpsMode) }
+    var wifiSsid by remember(config.wifiSsid) { mutableStateOf(config.wifiSsid) }
+    var wifiPsk by remember { mutableStateOf("") }
+    var screenOn by remember(config.screenOnSecs) { mutableStateOf(config.screenOnSecs.toString()) }
+    var btPin by remember(config.bluetoothPin) { mutableStateOf(config.bluetoothPin.toString()) }
+    var telemetry by remember(config.telemetryIntervalSecs) { mutableStateOf(config.telemetryIntervalSecs.toString()) }
+    var importUrl by remember { mutableStateOf("") }
+    var shareUrl by remember { mutableStateOf<String?>(null) }
 
     Column(
         Modifier
@@ -395,12 +427,13 @@ fun RadioScreen(
     ) {
         Text("Radio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         ConnectionBanner(viewModel)
-        MeshtasticLinkText("Ridgelink connects to Meshtastic® radios.")
+        MeshtasticLinkText("Ridgelink connects to Meshtastic® radios over BLE, USB serial, and TCP port 4403.")
+        Text("MeshCore companion radios can connect over BLE or USB.", style = MaterialTheme.typography.bodySmall)
         Text(MESHTASTIC_AFFILIATION_NOTICE, style = MaterialTheme.typography.bodySmall)
         if (!permissionsGranted) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Bluetooth permission is needed to find Meshtastic® radios.")
+                    Text("Bluetooth permission is needed to find Meshtastic® and MeshCore radios.")
                     Button(onClick = onRequestPermissions) { Text("Grant permissions") }
                 }
             }
@@ -411,8 +444,25 @@ fun RadioScreen(
                 enabled = permissionsGranted,
             ) { Text(if (scanning) "Stop scan" else "Scan BLE") }
             OutlinedButton(onClick = { viewModel.connectSample() }) { Text("Sample mesh") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { viewModel.connectSampleMeshCore() }) { Text("Sample MeshCore") }
+            OutlinedButton(onClick = { viewModel.refreshUsb() }) { Text("Refresh USB") }
             if (status.phase == ConnectionPhase.CONNECTED || status.phase == ConnectionPhase.RECONNECTING) {
                 OutlinedButton(onClick = { viewModel.disconnect() }) { Text("Disconnect") }
+            }
+        }
+        OutlinedTextField(tcpHost, { tcpHost = it }, label = { Text("TCP host") }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = { viewModel.connectTcp(tcpHost) }) { Text("Connect TCP :4403") }
+        if (usbDevices.isNotEmpty()) {
+            Text("USB serial radios", style = MaterialTheme.typography.titleMedium)
+            usbDevices.forEach { device ->
+                Card(Modifier.fillMaxWidth().clickable { viewModel.connectUsb(device) }) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(device.name, fontWeight = FontWeight.Medium)
+                        Text("${device.protocol.name} · USB ${device.address}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
         if (devices.isNotEmpty()) {
@@ -426,7 +476,7 @@ fun RadioScreen(
                     Column(Modifier.padding(12.dp)) {
                         Text(device.name, fontWeight = FontWeight.Medium)
                         Text(
-                            listOfNotNull(device.address, device.rssi?.let { "$it dBm" }, if (device.bonded) "bonded" else null)
+                            listOfNotNull(device.protocol.name, device.address, device.rssi?.let { "$it dBm" }, if (device.bonded) "bonded" else null)
                                 .joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -434,11 +484,69 @@ fun RadioScreen(
                 }
             }
         }
-        if (status.phase == ConnectionPhase.CONNECTED) {
+        if (status.phase == ConnectionPhase.CONNECTED && protocol == app.ridgelink.core.model.RadioProtocol.MESHCORE) {
+            Text("MeshCore", style = MaterialTheme.typography.titleMedium)
+            Text(config.ownerLongName.ifBlank { "Companion radio" })
+            Button(onClick = { viewModel.sendSelfAdvert() }) { Text("Send advert") }
+            Text("Channels", style = MaterialTheme.typography.titleMedium)
+            config.channels.forEach { channel ->
+                ChannelEditor(channel) { viewModel.saveChannel(it) }
+            }
+        }
+        if (status.phase == ConnectionPhase.CONNECTED && protocol == app.ridgelink.core.model.RadioProtocol.MESHTASTIC) {
             Text("Owner", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(longName, { longName = it }, label = { Text("Long name") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(shortName, { shortName = it.take(4) }, label = { Text("Short name") }, modifier = Modifier.fillMaxWidth())
             Button(onClick = { viewModel.saveOwner(longName, shortName) }) { Text("Save owner") }
+
+            Text("Device", style = MaterialTheme.typography.titleMedium)
+            EnumPicker(
+                label = "Role",
+                value = role,
+                options = ConfigProtos.Config.DeviceConfig.Role.entries
+                    .filter { it != ConfigProtos.Config.DeviceConfig.Role.UNRECOGNIZED }
+                    .map { it.name },
+                onSelect = { role = it },
+            )
+            Button(onClick = { viewModel.saveDeviceRole(role) }) { Text("Save device role") }
+
+            Text("Position", style = MaterialTheme.typography.titleMedium)
+            EnumPicker(
+                label = "GPS mode",
+                value = gpsMode,
+                options = ConfigProtos.Config.PositionConfig.GpsMode.entries
+                    .filter { it != ConfigProtos.Config.PositionConfig.GpsMode.UNRECOGNIZED }
+                    .map { it.name },
+                onSelect = { gpsMode = it },
+            )
+            Button(onClick = { viewModel.saveGpsMode(gpsMode) }) { Text("Save GPS mode") }
+
+            Text("Power", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Power saving", modifier = Modifier.weight(1f))
+                Switch(checked = config.powerSaving, onCheckedChange = { viewModel.savePowerSaving(it) })
+            }
+
+            Text("Network", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Wi-Fi", modifier = Modifier.weight(1f))
+                Switch(checked = config.wifiEnabled, onCheckedChange = { viewModel.saveNetwork(it, wifiSsid, wifiPsk) })
+            }
+            OutlinedTextField(wifiSsid, { wifiSsid = it }, label = { Text("Wi-Fi SSID") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(wifiPsk, { wifiPsk = it }, label = { Text("Wi-Fi PSK") }, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { viewModel.saveNetwork(config.wifiEnabled, wifiSsid, wifiPsk) }) { Text("Save network") }
+
+            Text("Display", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(screenOn, { screenOn = it }, label = { Text("Screen on seconds") }, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { viewModel.saveScreenOnSecs(screenOn.toIntOrNull() ?: config.screenOnSecs) }) { Text("Save display") }
+
+            Text("Bluetooth", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Bluetooth enabled", modifier = Modifier.weight(1f))
+                Switch(checked = config.bluetoothEnabled, onCheckedChange = { viewModel.saveBluetooth(it, btPin.toIntOrNull() ?: 0) })
+            }
+            OutlinedTextField(btPin, { btPin = it }, label = { Text("Fixed PIN") }, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { viewModel.saveBluetooth(config.bluetoothEnabled, btPin.toIntOrNull() ?: 0) }) { Text("Save Bluetooth") }
 
             Text("LoRa", style = MaterialTheme.typography.titleMedium)
             EnumPicker(
@@ -465,13 +573,32 @@ fun RadioScreen(
             )
             Button(onClick = { viewModel.saveRadio(region, preset, hopLimit) }) { Text("Save radio settings") }
 
+            Text("Modules", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("MQTT", modifier = Modifier.weight(1f))
+                Switch(checked = config.mqttEnabled, onCheckedChange = { viewModel.saveMqtt(it) })
+            }
+            OutlinedTextField(telemetry, { telemetry = it }, label = { Text("Telemetry interval seconds") }, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { viewModel.saveTelemetryInterval(telemetry.toIntOrNull() ?: 0) }) { Text("Save telemetry") }
+
             Text("Channels", style = MaterialTheme.typography.titleMedium)
             config.channels.forEach { channel ->
                 ChannelEditor(channel) { viewModel.saveChannel(it) }
             }
+            Button(onClick = { shareUrl = viewModel.channelShareUrl() }) { Text("Share channels") }
+            shareUrl?.let { url ->
+                Text(url, style = MaterialTheme.typography.bodySmall)
+                Image(
+                    bitmap = QrBitmaps.encode(url).asImageBitmap(),
+                    contentDescription = "Channel share QR",
+                    modifier = Modifier.fillMaxWidth().height(240.dp),
+                )
+            }
+            OutlinedTextField(importUrl, { importUrl = it }, label = { Text("Import meshtastic.org/e/ URL") }, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { viewModel.importChannelUrl(importUrl) }) { Text("Import channel URL") }
         }
         Text(
-            "Ridgelink Phase 1 talks to Meshtastic® radios over Bluetooth LE using the public PhoneAPI. Sample mesh lets you explore the screens without hardware.",
+            "USB serial and TCP use Meshtastic® stream framing. Sample modes explore both radio families without hardware.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -482,11 +609,51 @@ fun RadioScreen(
 @Composable
 private fun ChannelEditor(channel: MeshChannel, onSave: (MeshChannel) -> Unit) {
     var name by remember(channel) { mutableStateOf(channel.name) }
+    var psk by remember(channel) { mutableStateOf(channel.psk.toHex()) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Channel ${channel.index} · ${channel.role.name.lowercase()}", fontWeight = FontWeight.Medium)
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
-            OutlinedButton(onClick = { onSave(channel.copy(name = name)) }) { Text("Save channel") }
+            OutlinedTextField(psk, { psk = it }, label = { Text("PSK hex") }, modifier = Modifier.fillMaxWidth())
+            OutlinedButton(onClick = { onSave(channel.copy(name = name, psk = runCatching { parseHex(psk) }.getOrDefault(channel.psk))) }) {
+                Text("Save channel")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TracerouteScreen(viewModel: MeshViewModel, nodeNum: Long, onBack: () -> Unit) {
+    val result by viewModel.traceroute.collectAsStateWithLifecycle()
+    val nodes by viewModel.nodes.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(nodeNum) { viewModel.traceroute(nodeNum) }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Traceroute") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState())) {
+            Text("Target ${nodes.firstOrNull { it.nodeNum == nodeNum }?.displayName ?: nodeIdHex(nodeNum)}")
+            if (result == null) {
+                Text("Waiting for the route reply…")
+            } else {
+                Text("Towards", style = MaterialTheme.typography.titleMedium)
+                result!!.towards.forEach { hop ->
+                    Text("${nodes.firstOrNull { it.nodeNum == hop.nodeNum }?.displayName ?: nodeIdHex(hop.nodeNum)} · SNR ${hop.snr ?: "—"}")
+                }
+                Text("Back", style = MaterialTheme.typography.titleMedium)
+                result!!.back.forEach { hop ->
+                    Text("${nodes.firstOrNull { it.nodeNum == hop.nodeNum }?.displayName ?: nodeIdHex(hop.nodeNum)} · SNR ${hop.snr ?: "—"}")
+                }
+            }
         }
     }
 }
@@ -568,7 +735,12 @@ private fun MessageBubble(message: ChatMessage, nodes: List<MeshNode>) {
                 }
                 Text(message.text)
                 Text(
-                    "${formatTime(message.timestampEpochMs)} · ${message.status.name.lowercase()}",
+                    buildString {
+                        append(formatTime(message.timestampEpochMs))
+                        append(" · ")
+                        append(message.status.name.lowercase())
+                        if (message.retryCount > 0) append(" · retry ${message.retryCount}")
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

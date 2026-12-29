@@ -1,11 +1,11 @@
 package app.ridgelink.data
 
 import androidx.room.Entity
-import androidx.room.PrimaryKey
 
-@Entity(tableName = "nodes")
+@Entity(tableName = "nodes", primaryKeys = ["protocol", "nodeNum"])
 data class NodeEntity(
-    @PrimaryKey val nodeNum: Long,
+    val protocol: String,
+    val nodeNum: Long,
     val userId: String,
     val longName: String,
     val shortName: String,
@@ -26,7 +26,7 @@ data class NodeEntity(
 
 @Entity(tableName = "messages")
 data class MessageEntity(
-    @PrimaryKey val id: String,
+    @androidx.room.PrimaryKey val id: String,
     val conversationKey: String,
     val conversationKind: String,
     val fromNode: Long,
@@ -38,11 +38,14 @@ data class MessageEntity(
     val status: String,
     val snr: Float?,
     val packetId: Long?,
+    val retryCount: Int,
+    val protocol: String,
 )
 
-@Entity(tableName = "channels")
+@Entity(tableName = "channels", primaryKeys = ["protocol", "index"])
 data class ChannelEntity(
-    @PrimaryKey val index: Int,
+    val protocol: String,
+    val index: Int,
     val name: String,
     val role: String,
     val psk: ByteArray,
@@ -52,8 +55,15 @@ data class ChannelEntity(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is ChannelEntity) return false
-        return index == other.index && name == other.name && role == other.role && psk.contentEquals(other.psk)
+        return protocol == other.protocol && index == other.index && name == other.name &&
+            role == other.role && psk.contentEquals(other.psk)
     }
 
-    override fun hashCode(): Int = index
+    override fun hashCode(): Int = protocol.hashCode() * 31 + index
 }
+
+@Entity(tableName = "conversation_reads")
+data class ConversationReadEntity(
+    @androidx.room.PrimaryKey val conversationKey: String,
+    val lastReadEpochMs: Long,
+)

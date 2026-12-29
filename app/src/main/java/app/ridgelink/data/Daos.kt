@@ -29,11 +29,17 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE conversationKey = :key ORDER BY timestampEpochMs ASC")
     fun observeConversation(key: String): Flow<List<MessageEntity>>
 
+    @Query("SELECT * FROM messages WHERE packetId = :packetId LIMIT 1")
+    suspend fun findByPacketId(packetId: Long): MessageEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(message: MessageEntity)
 
     @Query("UPDATE messages SET status = :status WHERE packetId = :packetId")
     suspend fun updateStatus(packetId: Long, status: String)
+
+    @Query("UPDATE messages SET status = :status, retryCount = :retryCount, packetId = :packetId WHERE id = :id")
+    suspend fun updateRetry(id: String, status: String, retryCount: Int, packetId: Long)
 
     @Query("SELECT conversationKey, MAX(timestampEpochMs) AS lastTs FROM messages GROUP BY conversationKey")
     fun observeConversationKeys(): Flow<List<ConversationPreview>>
@@ -46,7 +52,7 @@ data class ConversationPreview(
 
 @Dao
 interface ChannelDao {
-    @Query("SELECT * FROM channels ORDER BY `index` ASC")
+    @Query("SELECT * FROM channels ORDER BY protocol ASC, `index` ASC")
     fun observeAll(): Flow<List<ChannelEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -54,4 +60,13 @@ interface ChannelDao {
 
     @Query("DELETE FROM channels")
     suspend fun clear()
+}
+
+@Dao
+interface ConversationReadDao {
+    @Query("SELECT * FROM conversation_reads")
+    fun observeAll(): Flow<List<ConversationReadEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(read: ConversationReadEntity)
 }

@@ -1,8 +1,8 @@
 # Ridgelink
 
-Ridgelink is an original Android mesh-radio client for [Meshtastic®](https://meshtastic.org) LoRa radios.
+Ridgelink is an original Android mesh-radio client for [Meshtastic®](https://meshtastic.org) LoRa radios and MeshCore companion radios.
 
-Phase 1 talks to Meshtastic® radios over Bluetooth LE, using the public PhoneAPI and the published [`meshtastic/protobufs`](https://github.com/meshtastic/protobufs) definitions.
+Phase 2 talks to Meshtastic® radios over Bluetooth LE, USB serial, and TCP port 4403, using the public PhoneAPI and the published [`meshtastic/protobufs`](https://github.com/meshtastic/protobufs) definitions. MeshCore companion radios connect over BLE and USB using the public companion protocol.
 
 Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.
 
@@ -20,34 +20,42 @@ Compose preview renders of the Phase 1 screens with sample-mesh data. The live M
 | --- | --- |
 | ![Map](docs/screenshots/map.png) | ![Radio](docs/screenshots/radio.png) |
 
-## Features (Phase 1)
+## Features (Phase 2)
 
 - Scan for Meshtastic® radios over Bluetooth LE (service `6ba1b218-15a8-461f-9fa8-5dcae273eafd`)
-- Runtime permission prompts for Android 12+ (`BLUETOOTH_SCAN` / `BLUETOOTH_CONNECT`) and location on older Android
-- Connect, handshake (`want_config_id` 69420 / 69421), drain `FromRadio`, and reconnect after a dropped link
+- Scan for MeshCore companion radios over Bluetooth LE (UART service `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`)
+- USB serial connections for both radio families
+- Meshtastic® Wi-Fi/TCP connections on port 4403
+- Runtime permission prompts for Bluetooth, notifications, and USB host access
+- Connect, handshake, and reconnect after a dropped link
+- Foreground service that keeps the radio link alive, plus new-message notifications
 - Node list with name, last heard, SNR, battery, hops, and local-node marker
-- Channel chats and direct messages, with Room persistence
+- Channel chats and direct messages, with Room persistence, unread counts, and delivery receipts
+- Delivery retry after a NAK, up to three attempts
+- Traceroute with a results view of the toward and back hops
 - OpenStreetMap map (osmdroid) of nodes that share a position, with `© OpenStreetMap contributors` on the map
-- Radio settings: owner long/short name, region, modem preset, hop limit, channel names
+- Meshtastic® config editor: owner, device role, GPS mode, power saving, network, display, Bluetooth, LoRa, MQTT, telemetry, and channels with PSK
+- Channel QR codes and `meshtastic.org/e/` share/import links
+- MeshCore contacts, direct messages, channels, and adverts in the same chats, nodes, and map screens
 - About and legal screen with the trademark notice and open-source licenses
-- Sample mesh mode so the screens can be explored without hardware
-- Clean modules so later phases can add MeshCore, bridging, firmware update, Reticulum, voice, wardriving, APRS, and desktop/web clients
+- Sample mesh and sample MeshCore modes so the screens can be explored without hardware
 
 ## Architecture
 
 | Module | Role |
 | --- | --- |
 | `:core` | Domain models, stream framing (`0x94 0xC3`), transport interfaces, public BLE UUIDs |
-| `:protocol-meshtastic` | Vendored Meshtastic® protobufs, PhoneAPI codec, session/handshake, sample radio |
-| `:app` | Compose UI, BLE scanner/GATT transport, Room database |
+| `:protocol-meshtastic` | Vendored Meshtastic® protobufs, PhoneAPI codec, session/handshake, sample radio, channel share URLs |
+| `:protocol-meshcore` | MeshCore companion codec, session, USB framing, sample companion |
+| `:app` | Compose UI, BLE/USB/TCP transports, Room database, foreground service, notifications |
 
-Later transports (USB serial, TCP port 4403) reuse `StreamFramer` and `RadioTransport`. MeshCore and Reticulum can sit beside `MeshtasticSession` behind the same connection and chat surfaces.
+USB serial and TCP reuse `StreamFramer` for Meshtastic®. MeshCore USB uses the public `<` / `>` length-prefixed companion framing.
 
 ## Requirements
 
 - JDK 17
 - Android SDK platform 35 and build-tools 35
-- A phone with Bluetooth LE (sample mesh works without a radio)
+- A phone with Bluetooth LE (sample modes work without a radio)
 
 ## Build
 
@@ -70,25 +78,25 @@ Release signing is optional. Copy `keystore.properties.example` to `keystore.pro
 
 Preview builds are published at [Notoryx-Ridgelink-Releases](https://github.com/notoryxappdev/Notoryx-Ridgelink-Releases/releases). Corresponding source is in [Notoryx-Ridgelink](https://github.com/notoryxappdev/Notoryx-Ridgelink).
 
-1. Download `Ridgelink-v0.1.0.apk` from the v0.1.0 preview release, or install a local debug build with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+1. Download the latest preview APK, or install a local debug build with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 2. Allow installs from the file manager or browser if Android asks.
 3. Open **Ridgelink**.
-4. Grant Bluetooth permissions.
-5. Tap **Scan BLE** and choose a Meshtastic® radio, or tap **Sample mesh** to load demo nodes, chats, and positions.
+4. Grant Bluetooth and notification permissions.
+5. Tap **Scan BLE** and choose a radio, connect over USB or TCP, or tap **Sample mesh** / **Sample MeshCore**.
 
-On the radio, Bluetooth must be enabled. If the radio shows a PIN, complete pairing when Android asks.
-
-The published v0.1.0 APK predates the in-app About and legal screen. Current source includes that screen. A later preview APK will ship it.
+On a Meshtastic® radio, Bluetooth must be enabled. If the radio shows a PIN, complete pairing when Android asks.
 
 ## Protocol notes
 
-BLE uses one protobuf per GATT operation:
+Meshtastic® BLE uses one protobuf per GATT operation:
 
 - Write `ToRadio` to `f75c76d2-129e-4dad-a1dd-7866124401e7`
 - Read `FromRadio` from `2c55e69e-4993-11ed-b878-0242ac120002` until the read is empty
 - Treat `FromNum` (`ed9da18c-a800-4f66-a670-aa7547e34453`) notifies as a wake signal, then drain
 
-USB and TCP will add the 4-byte stream header already implemented in `StreamFramer`.
+USB and TCP add the 4-byte stream header implemented in `StreamFramer`. TCP uses port 4403.
+
+MeshCore BLE uses the Nordic UART service. The phone writes companion frames to `6E400002-B5A3-F393-E0A9-E50E24DCCA9E` and receives frames on `6E400003-B5A3-F393-E0A9-E50E24DCCA9E`.
 
 ## Map tiles
 
@@ -98,28 +106,18 @@ The public OpenStreetMap tile service is donation-funded and best-effort. A prod
 
 ## Roadmap
 
-**Phase 2 — more Meshtastic® links and radio admin**
-- USB serial and Wi-Fi/TCP (`:4403`) transports
-- Delivery receipts in the chat UI, traceroute, telemetry history
-- Full config editor (device, position, power, network, display, Bluetooth, modules)
-- Channel QR / `meshtastic.org/e/` join links
-
-**Phase 3 — MeshCore**
-- MeshCore companion protocol over BLE and USB
-- Contacts, channels, and settings alongside Meshtastic®
-
-**Phase 4 — bridging and firmware**
-- Bridge selected channels between connected networks
+**Phase 3 — bridging and firmware**
+- Bridge selected channels between Meshtastic® and MeshCore
 - Firmware download and install for supported boards
 
-**Phase 5 — field tools**
+**Phase 4 — field tools**
 - Reticulum / LXMF
 - Voice notes over LoRa
 - Wardriving and coverage logs
 - APRS for licensed operators
 
-**Phase 6 — other clients**
-- Desktop (Compose) and web clients sharing `:core` and `:protocol-meshtastic`
+**Phase 5 — other clients**
+- Desktop (Compose) and web clients sharing `:core` and the protocol modules
 
 ## License
 

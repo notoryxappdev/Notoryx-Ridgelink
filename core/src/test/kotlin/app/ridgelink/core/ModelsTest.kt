@@ -16,5 +16,7 @@ class ModelsTest {
     fun conversationKeysAreStable() {
         assertEquals("ch:0", ConversationId.channel(0).key)
         assertEquals("dm:42", ConversationId.direct(42).key)
+        assertEquals("mc:ch:1", ConversationId.meshCoreChannel(1).key)
+        assertEquals("mc:dm:42", ConversationId.meshCoreDirect(42).key)
     }
 }

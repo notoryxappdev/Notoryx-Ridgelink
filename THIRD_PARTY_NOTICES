@@ -68,18 +68,17 @@ Project: https://github.com/mik3y/usb-serial-for-android
 License: MIT
 Copyright: Copyright (c) 2011-2013 Google Inc.
            Copyright (c) 2013 Mike Wakerly
-Status: Not bundled in the v0.1.0 preview. Listed here because the USB serial
-transport is planned to use this library. Versions 3.0.0 and later are MIT.
+Status: Bundled in Ridgelink v0.2.0 for USB serial connections. Versions 3.0.0
+and later are MIT.
 
 MeshCore
 --------
 Project: https://github.com/meshcore-dev/MeshCore
 License: MIT
 Copyright: Copyright (c) 2025 Scott Powell / rippleradios.com
-Status: Not bundled in the v0.1.0 preview. Ridgelink does not vendor MeshCore
-firmware. A later companion-protocol client would implement the public
-MeshCore companion protocol. MeshCore firmware itself remains MIT-licensed
-upstream.
+Status: Ridgelink v0.2.0 implements the public MeshCore companion protocol.
+Ridgelink does not vendor MeshCore firmware. MeshCore firmware itself remains
+MIT-licensed upstream.
 
 Build tools
 -----------

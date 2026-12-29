@@ -11,5 +11,7 @@ class ConversationKeyTest {
         val direct = ConversationId.direct(42).key.replace(':', '_')
         assertEquals("ch:2", channel.replace('_', ':'))
         assertEquals("dm:42", direct.replace('_', ':'))
+        assertEquals("mc:ch:1", "mc_ch_1".replace('_', ':'))
+        assertEquals("mc:dm:42", "mc_dm_42".replace('_', ':'))
     }
 }

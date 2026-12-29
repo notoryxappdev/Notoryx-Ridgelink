@@ -1,8 +1,8 @@
 package app.ridgelink.core.model
 
 /**
- * Radio families Ridgelink can speak. Phase 1 implements Meshtastic® only;
- * later phases add MeshCore and Reticulum behind the same session surface.
+ * Radio families Ridgelink can speak. Meshtastic® and MeshCore share the
+ * same session surface; Reticulum is reserved for a later phase.
  */
 enum class RadioProtocol {
     MESHTASTIC,
@@ -26,6 +26,7 @@ data class RadioDevice(
     val rssi: Int? = null,
     val protocol: RadioProtocol = RadioProtocol.MESHTASTIC,
     val bonded: Boolean = false,
+    val link: String = "BLE",
 )
 
 data class ConnectionStatus(
@@ -59,6 +60,7 @@ data class MeshNode(
     val isFavorite: Boolean = false,
     val isLocal: Boolean = false,
     val hardwareModel: String? = null,
+    val protocol: RadioProtocol = RadioProtocol.MESHTASTIC,
 ) {
     val displayName: String
         get() = longName.ifBlank { shortName.ifBlank { userId.ifBlank { nodeIdHex(nodeNum) } } }
@@ -119,12 +121,15 @@ data class ConversationId(
     companion object {
         fun channel(index: Int) = ConversationId(ConversationKind.CHANNEL, "ch:$index")
         fun direct(nodeNum: Long) = ConversationId(ConversationKind.DIRECT, "dm:$nodeNum")
+        fun meshCoreChannel(index: Int) = ConversationId(ConversationKind.CHANNEL, "mc:ch:$index")
+        fun meshCoreDirect(nodeNum: Long) = ConversationId(ConversationKind.DIRECT, "mc:dm:$nodeNum")
     }
 }
 
 enum class MessageStatus {
     QUEUED,
     SENT,
+    RETRYING,
     DELIVERED,
     FAILED,
     RECEIVED,
@@ -142,6 +147,20 @@ data class ChatMessage(
     val status: MessageStatus,
     val snr: Float? = null,
     val packetId: Long? = null,
+    val retryCount: Int = 0,
+    val protocol: RadioProtocol = RadioProtocol.MESHTASTIC,
+)
+
+data class TracerouteHop(
+    val nodeNum: Long,
+    val snr: Float?,
+)
+
+data class TracerouteResult(
+    val targetNode: Long,
+    val towards: List<TracerouteHop>,
+    val back: List<TracerouteHop>,
+    val completedAtEpochMs: Long,
 )
 
 data class RadioConfigSnapshot(
@@ -155,6 +174,16 @@ data class RadioConfigSnapshot(
     val txPower: Int = 0,
     val usePreset: Boolean = true,
     val channels: List<MeshChannel> = emptyList(),
+    val deviceRole: String = "CLIENT",
+    val gpsMode: String = "DISABLED",
+    val powerSaving: Boolean = false,
+    val wifiEnabled: Boolean = false,
+    val wifiSsid: String = "",
+    val screenOnSecs: Int = 0,
+    val bluetoothEnabled: Boolean = true,
+    val bluetoothPin: Int = 0,
+    val mqttEnabled: Boolean = false,
+    val telemetryIntervalSecs: Int = 0,
 )
 
 fun nodeIdHex(nodeNum: Long): String = "!%08x".format(nodeNum and 0xFFFF_FFFFL)

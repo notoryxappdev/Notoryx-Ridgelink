@@ -34,10 +34,11 @@ License: Apache License 2.0
 usb-serial-for-android
 https://github.com/mik3y/usb-serial-for-android
 License: MIT
-Not bundled in the v0.1.0 preview.
+Bundled in Ridgelink v0.2.0 for USB serial connections.
 
 MeshCore
 https://github.com/meshcore-dev/MeshCore
 License: MIT
 Copyright (c) 2025 Scott Powell / rippleradios.com
-Not bundled in the v0.1.0 preview. Ridgelink does not vendor MeshCore firmware.
+Ridgelink v0.2.0 implements the public MeshCore companion protocol.
+Ridgelink does not vendor MeshCore firmware.

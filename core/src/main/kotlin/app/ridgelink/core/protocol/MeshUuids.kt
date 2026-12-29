@@ -13,3 +13,13 @@ object MeshUuids {
     const val LEGACY_LOGRADIO = "6c6fd238-78fa-436b-aacf-15c5be1ef2e2"
     const val REQUESTED_MTU = 512
 }
+
+/** Public MeshCore companion BLE UART identifiers. */
+object MeshCoreUuids {
+    const val SERVICE = "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
+    const val RX = "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"
+    const val TX = "6E400003-B5A3-F393-E0A9-E50E24DCCA9E"
+}
+
+/** Meshtastic® Wi-Fi/TCP PhoneAPI port. */
+const val MESHTASTIC_TCP_PORT = 4403

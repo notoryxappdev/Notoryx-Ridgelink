@@ -39,6 +39,17 @@ class SampleRadio(
     private var region = ConfigProtos.Config.LoRaConfig.RegionCode.US
     private var preset = ConfigProtos.Config.LoRaConfig.ModemPreset.LONG_FAST
     private var hopLimit = 3
+    private var deviceRole = ConfigProtos.Config.DeviceConfig.Role.CLIENT
+    private var gpsMode = ConfigProtos.Config.PositionConfig.GpsMode.ENABLED
+    private var powerSaving = false
+    private var wifiEnabled = false
+    private var wifiSsid = ""
+    private var screenOnSecs = 60
+    private var bluetoothEnabled = true
+    private var bluetoothPin = 123456
+    private var mqttEnabled = false
+    private var telemetryInterval = 900
+    private var retryNakPending = true
     private val passkey = byteArrayOf(0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88.toByte())
 
     override suspend fun connect() {
@@ -69,6 +80,12 @@ class SampleRadio(
         emit(fromRadio { channel = primaryChannel() })
         emit(fromRadio { channel = secondaryChannel() })
         emit(fromRadio { config = loraConfigMessage() })
+        emit(fromRadio { config = deviceConfigMessage() })
+        emit(fromRadio { config = positionConfigMessage() })
+        emit(fromRadio { config = powerConfigMessage() })
+        emit(fromRadio { config = networkConfigMessage() })
+        emit(fromRadio { config = displayConfigMessage() })
+        emit(fromRadio { config = bluetoothConfigMessage() })
         emit(fromRadio { configCompleteId = MeshCodec.CONFIG_NONCE })
     }
 
@@ -99,20 +116,27 @@ class SampleRadio(
         when (packet.decoded.portnum) {
             Portnums.PortNum.TEXT_MESSAGE_APP -> {
                 delay(40)
-                emit(
-                    fromRadio {
-                        this.packet = MeshProtos.MeshPacket.newBuilder()
-                            .setFrom(myNodeNum)
-                            .setTo(packet.to)
-                            .setChannel(packet.channel)
-                            .setDecoded(packet.decoded)
-                            .setId(packet.id)
-                            .setRxTime((System.currentTimeMillis() / 1000).toInt())
-                            .build()
-                    },
-                )
-                emitRoutingAck(packet)
+                val text = MeshCodec.utf8(packet.decoded.payload)
+                if (text == "please-retry" && retryNakPending) {
+                    retryNakPending = false
+                    emitRoutingNak(packet)
+                } else {
+                    emit(
+                        fromRadio {
+                            this.packet = MeshProtos.MeshPacket.newBuilder()
+                                .setFrom(myNodeNum)
+                                .setTo(packet.to)
+                                .setChannel(packet.channel)
+                                .setDecoded(packet.decoded)
+                                .setId(packet.id)
+                                .setRxTime((System.currentTimeMillis() / 1000).toInt())
+                                .build()
+                        },
+                    )
+                    emitRoutingAck(packet)
+                }
             }
+            Portnums.PortNum.TRACEROUTE_APP -> emitTraceroute(packet)
             Portnums.PortNum.ADMIN_APP -> handleAdmin(packet)
             else -> Unit
         }
@@ -142,8 +166,62 @@ class SampleRadio(
                 preset = admin.setConfig.lora.modemPreset
                 hopLimit = admin.setConfig.lora.hopLimit
             }
+            admin.hasSetConfig() && admin.setConfig.hasDevice() -> deviceRole = admin.setConfig.device.role
+            admin.hasSetConfig() && admin.setConfig.hasPosition() -> gpsMode = admin.setConfig.position.gpsMode
+            admin.hasSetConfig() && admin.setConfig.hasPower() -> powerSaving = admin.setConfig.power.isPowerSaving
+            admin.hasSetConfig() && admin.setConfig.hasNetwork() -> {
+                wifiEnabled = admin.setConfig.network.wifiEnabled
+                wifiSsid = admin.setConfig.network.wifiSsid
+            }
+            admin.hasSetConfig() && admin.setConfig.hasDisplay() -> screenOnSecs = admin.setConfig.display.screenOnSecs
+            admin.hasSetConfig() && admin.setConfig.hasBluetooth() -> {
+                bluetoothEnabled = admin.setConfig.bluetooth.enabled
+                bluetoothPin = admin.setConfig.bluetooth.fixedPin
+            }
+            admin.hasSetModuleConfig() && admin.setModuleConfig.hasMqtt() -> mqttEnabled = admin.setModuleConfig.mqtt.enabled
+            admin.hasSetModuleConfig() && admin.setModuleConfig.hasTelemetry() ->
+                telemetryInterval = admin.setModuleConfig.telemetry.deviceUpdateInterval
+            admin.hasGetConfigRequest() -> emitConfigResponse(admin.getConfigRequest, packet.id)
+            admin.hasGetModuleConfigRequest() -> emitModuleResponse(admin.getModuleConfigRequest, packet.id)
             admin.hasSetChannel() -> Unit
         }
+    }
+
+    private suspend fun emitConfigResponse(type: AdminProtos.AdminMessage.ConfigType, requestId: Int) {
+        val config = when (type) {
+            AdminProtos.AdminMessage.ConfigType.DEVICE_CONFIG -> deviceConfigMessage()
+            AdminProtos.AdminMessage.ConfigType.POSITION_CONFIG -> positionConfigMessage()
+            AdminProtos.AdminMessage.ConfigType.POWER_CONFIG -> powerConfigMessage()
+            AdminProtos.AdminMessage.ConfigType.NETWORK_CONFIG -> networkConfigMessage()
+            AdminProtos.AdminMessage.ConfigType.DISPLAY_CONFIG -> displayConfigMessage()
+            AdminProtos.AdminMessage.ConfigType.BLUETOOTH_CONFIG -> bluetoothConfigMessage()
+            AdminProtos.AdminMessage.ConfigType.LORA_CONFIG -> loraConfigMessage()
+            else -> return
+        }
+        emitAdmin(AdminProtos.AdminMessage.newBuilder().setGetConfigResponse(config).build(), requestId)
+    }
+
+    private suspend fun emitModuleResponse(type: AdminProtos.AdminMessage.ModuleConfigType, requestId: Int) {
+        val module = when (type) {
+            AdminProtos.AdminMessage.ModuleConfigType.MQTT_CONFIG ->
+                org.meshtastic.proto.ModuleConfigProtos.ModuleConfig.newBuilder()
+                    .setMqtt(
+                        org.meshtastic.proto.ModuleConfigProtos.ModuleConfig.MQTTConfig.newBuilder()
+                            .setEnabled(mqttEnabled)
+                            .build(),
+                    )
+                    .build()
+            AdminProtos.AdminMessage.ModuleConfigType.TELEMETRY_CONFIG ->
+                org.meshtastic.proto.ModuleConfigProtos.ModuleConfig.newBuilder()
+                    .setTelemetry(
+                        org.meshtastic.proto.ModuleConfigProtos.ModuleConfig.TelemetryConfig.newBuilder()
+                            .setDeviceUpdateInterval(telemetryInterval)
+                            .build(),
+                    )
+                    .build()
+            else -> return
+        }
+        emitAdmin(AdminProtos.AdminMessage.newBuilder().setGetModuleConfigResponse(module).build(), requestId)
     }
 
     private suspend fun emitAdmin(admin: AdminProtos.AdminMessage, requestId: Int) {
@@ -159,6 +237,53 @@ class SampleRadio(
                     .setTo(myNodeNum)
                     .setDecoded(data)
                     .setId(requestId + 17)
+                    .build()
+            },
+        )
+    }
+
+    private suspend fun emitTraceroute(original: MeshProtos.MeshPacket) {
+        val discovery = MeshProtos.RouteDiscovery.newBuilder()
+            .addRoute(myNodeNum)
+            .addRoute(0xA11CE001.toInt())
+            .addSnrTowards(24)
+            .addRouteBack(original.to)
+            .addRouteBack(0xA11CE001.toInt())
+            .addSnrBack(18)
+            .build()
+        val data = MeshProtos.Data.newBuilder()
+            .setPortnum(Portnums.PortNum.TRACEROUTE_APP)
+            .setPayload(discovery.toByteString())
+            .setRequestId(original.id)
+            .build()
+        emit(
+            fromRadio {
+                packet = MeshProtos.MeshPacket.newBuilder()
+                    .setFrom(original.to)
+                    .setTo(myNodeNum)
+                    .setDecoded(data)
+                    .setId(original.id + 9)
+                    .build()
+            },
+        )
+    }
+
+    private suspend fun emitRoutingNak(original: MeshProtos.MeshPacket) {
+        val routing = MeshProtos.Routing.newBuilder()
+            .setErrorReason(MeshProtos.Routing.Error.NO_ROUTE)
+            .build()
+        val data = MeshProtos.Data.newBuilder()
+            .setPortnum(Portnums.PortNum.ROUTING_APP)
+            .setPayload(routing.toByteString())
+            .setRequestId(original.id)
+            .build()
+        emit(
+            fromRadio {
+                packet = MeshProtos.MeshPacket.newBuilder()
+                    .setFrom(myNodeNum)
+                    .setTo(myNodeNum)
+                    .setDecoded(data)
+                    .setId(original.id + 4)
                     .build()
             },
         )
@@ -305,6 +430,46 @@ class SampleRadio(
                 ChannelProtos.ChannelSettings.newBuilder()
                     .setName("RidgeOps")
                     .setPsk(ByteString.copyFrom(ByteArray(16) { (it + 3).toByte() }))
+                    .build(),
+            )
+            .build()
+
+    private fun deviceConfigMessage(): ConfigProtos.Config =
+        ConfigProtos.Config.newBuilder()
+            .setDevice(ConfigProtos.Config.DeviceConfig.newBuilder().setRole(deviceRole).build())
+            .build()
+
+    private fun positionConfigMessage(): ConfigProtos.Config =
+        ConfigProtos.Config.newBuilder()
+            .setPosition(ConfigProtos.Config.PositionConfig.newBuilder().setGpsMode(gpsMode).build())
+            .build()
+
+    private fun powerConfigMessage(): ConfigProtos.Config =
+        ConfigProtos.Config.newBuilder()
+            .setPower(ConfigProtos.Config.PowerConfig.newBuilder().setIsPowerSaving(powerSaving).build())
+            .build()
+
+    private fun networkConfigMessage(): ConfigProtos.Config =
+        ConfigProtos.Config.newBuilder()
+            .setNetwork(
+                ConfigProtos.Config.NetworkConfig.newBuilder()
+                    .setWifiEnabled(wifiEnabled)
+                    .setWifiSsid(wifiSsid)
+                    .build(),
+            )
+            .build()
+
+    private fun displayConfigMessage(): ConfigProtos.Config =
+        ConfigProtos.Config.newBuilder()
+            .setDisplay(ConfigProtos.Config.DisplayConfig.newBuilder().setScreenOnSecs(screenOnSecs).build())
+            .build()
+
+    private fun bluetoothConfigMessage(): ConfigProtos.Config =
+        ConfigProtos.Config.newBuilder()
+            .setBluetooth(
+                ConfigProtos.Config.BluetoothConfig.newBuilder()
+                    .setEnabled(bluetoothEnabled)
+                    .setFixedPin(bluetoothPin)
                     .build(),
             )
             .build()

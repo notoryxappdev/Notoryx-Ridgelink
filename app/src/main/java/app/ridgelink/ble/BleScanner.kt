@@ -10,6 +10,7 @@ import android.content.Context
 import android.os.ParcelUuid
 import app.ridgelink.core.model.RadioDevice
 import app.ridgelink.core.model.RadioProtocol
+import app.ridgelink.core.protocol.MeshCoreUuids
 import app.ridgelink.core.protocol.MeshUuids
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,13 +28,19 @@ class BleScanner(private val context: Context) {
 
     private val callback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            val name = result.scanRecord?.deviceName ?: result.device.name ?: "Meshtastic® radio"
+            val uuids = result.scanRecord?.serviceUuids.orEmpty().map { it.uuid.toString().uppercase() }
+            val meshCore = uuids.any { it == MeshCoreUuids.SERVICE.uppercase() } ||
+                result.device.name?.contains("MeshCore", ignoreCase = true) == true
+            val protocol = if (meshCore) RadioProtocol.MESHCORE else RadioProtocol.MESHTASTIC
+            val fallback = if (meshCore) "MeshCore radio" else "Meshtastic® radio"
+            val name = result.scanRecord?.deviceName ?: result.device.name ?: fallback
             val device = RadioDevice(
                 address = result.device.address,
                 name = name,
                 rssi = result.rssi,
-                protocol = RadioProtocol.MESHTASTIC,
+                protocol = protocol,
                 bonded = result.device.bondState == android.bluetooth.BluetoothDevice.BOND_BONDED,
+                link = "BLE",
             )
             found[device.address] = device
             _devices.value = found.values.sortedByDescending { it.rssi ?: Int.MIN_VALUE }
@@ -45,23 +52,28 @@ class BleScanner(private val context: Context) {
         val scanner = adapter.bluetoothLeScanner ?: return
         found.clear()
         adapter.bondedDevices
-            ?.filter { it.name?.contains("Meshtastic", ignoreCase = true) == true || it.name?.startsWith("Meshtastic_") == true }
             ?.forEach { bonded ->
+                val name = bonded.name ?: return@forEach
+                val meshCore = name.contains("MeshCore", ignoreCase = true)
+                val meshtastic = name.contains("Meshtastic", ignoreCase = true) || name.startsWith("Meshtastic_")
+                if (!meshCore && !meshtastic) return@forEach
                 found[bonded.address] = RadioDevice(
                     address = bonded.address,
-                    name = bonded.name ?: bonded.address,
-                    protocol = RadioProtocol.MESHTASTIC,
+                    name = name,
+                    protocol = if (meshCore) RadioProtocol.MESHCORE else RadioProtocol.MESHTASTIC,
                     bonded = true,
+                    link = "BLE",
                 )
             }
         _devices.value = found.values.toList()
-        val filter = ScanFilter.Builder()
-            .setServiceUuid(ParcelUuid(UUID.fromString(MeshUuids.SERVICE)))
-            .build()
+        val filters = listOf(
+            ScanFilter.Builder().setServiceUuid(ParcelUuid(UUID.fromString(MeshUuids.SERVICE))).build(),
+            ScanFilter.Builder().setServiceUuid(ParcelUuid(UUID.fromString(MeshCoreUuids.SERVICE))).build(),
+        )
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
-        scanner.startScan(listOf(filter), settings, callback)
+        scanner.startScan(filters, settings, callback)
         _scanning.value = true
     }
 

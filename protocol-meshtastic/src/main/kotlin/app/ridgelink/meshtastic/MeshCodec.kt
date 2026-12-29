@@ -127,6 +127,59 @@ object MeshCodec {
         return builder.build()
     }
 
+    fun traceroutePacket(
+        from: Int,
+        to: Int,
+        packetId: Int,
+        hopLimit: Int = 3,
+    ): MeshProtos.ToRadio {
+        val data = MeshProtos.Data.newBuilder()
+            .setPortnum(Portnums.PortNum.TRACEROUTE_APP)
+            .setPayload(MeshProtos.RouteDiscovery.getDefaultInstance().toByteString())
+            .setWantResponse(true)
+            .build()
+        val packet = MeshProtos.MeshPacket.newBuilder()
+            .setFrom(from)
+            .setTo(to)
+            .setDecoded(data)
+            .setId(packetId)
+            .setHopLimit(hopLimit)
+            .setWantAck(true)
+            .setPriority(MeshProtos.MeshPacket.Priority.RELIABLE)
+            .build()
+        return MeshProtos.ToRadio.newBuilder().setPacket(packet).build()
+    }
+
+    fun getConfigRequest(type: AdminProtos.AdminMessage.ConfigType, sessionPasskey: ByteArray): AdminProtos.AdminMessage {
+        val builder = AdminProtos.AdminMessage.newBuilder().setGetConfigRequest(type)
+        if (sessionPasskey.isNotEmpty()) builder.sessionPasskey = ByteString.copyFrom(sessionPasskey)
+        return builder.build()
+    }
+
+    fun getModuleConfigRequest(
+        type: AdminProtos.AdminMessage.ModuleConfigType,
+        sessionPasskey: ByteArray,
+    ): AdminProtos.AdminMessage {
+        val builder = AdminProtos.AdminMessage.newBuilder().setGetModuleConfigRequest(type)
+        if (sessionPasskey.isNotEmpty()) builder.sessionPasskey = ByteString.copyFrom(sessionPasskey)
+        return builder.build()
+    }
+
+    fun setConfig(config: ConfigProtos.Config, sessionPasskey: ByteArray): AdminProtos.AdminMessage {
+        val builder = AdminProtos.AdminMessage.newBuilder().setSetConfig(config)
+        if (sessionPasskey.isNotEmpty()) builder.sessionPasskey = ByteString.copyFrom(sessionPasskey)
+        return builder.build()
+    }
+
+    fun setModuleConfig(
+        config: org.meshtastic.proto.ModuleConfigProtos.ModuleConfig,
+        sessionPasskey: ByteArray,
+    ): AdminProtos.AdminMessage {
+        val builder = AdminProtos.AdminMessage.newBuilder().setSetModuleConfig(config)
+        if (sessionPasskey.isNotEmpty()) builder.sessionPasskey = ByteString.copyFrom(sessionPasskey)
+        return builder.build()
+    }
+
     fun setChannel(
         channel: ChannelProtos.Channel,
         sessionPasskey: ByteArray,
