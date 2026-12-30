@@ -1,6 +1,6 @@
 # Continuous integration and releases
 
-GitHub Actions in this repository run tests on every push and pull request, and they can publish a pre-release when a version tag such as `v0.5.3` is pushed.
+GitHub Actions in this repository run tests on every push and pull request, and they can publish a pre-release when a version tag such as `v0.5.4` is pushed.
 
 ## Tests
 

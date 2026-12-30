@@ -37,7 +37,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "Ridgelink"
-            packageVersion = "0.5.3"
+            packageVersion = "0.5.4"
             description = "Ridgelink desktop mesh-radio client"
             vendor = "Notoryx"
             copyright = "Copyright 2026 Notoryx. GPL-3.0-or-later."
@@ -59,8 +59,8 @@ compose.desktop {
                 bundleID = "app.ridgelink.desktop"
                 dockName = "Ridgelink"
                 // Apple packaging rejects a leading 0 in the bundle version.
-                packageVersion = "1.0.8"
-                dmgPackageVersion = "1.0.8"
+                packageVersion = "1.0.9"
+                dmgPackageVersion = "1.0.9"
             }
         }
     }

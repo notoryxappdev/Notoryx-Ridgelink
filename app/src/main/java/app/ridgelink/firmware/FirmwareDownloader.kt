@@ -22,7 +22,7 @@ data class DownloadedFirmware(
 
 class FirmwareDownloader(
     private val cacheDir: File,
-    private val userAgent: String = "Ridgelink/0.5.3 (+https://github.com/notoryxappdev/Notoryx-Ridgelink)",
+    private val userAgent: String = "Ridgelink/0.5.4 (+https://github.com/notoryxappdev/Notoryx-Ridgelink)",
 ) {
     fun fetchLatest(): FirmwareRelease {
         val json = getText("https://api.github.com/repos/meshtastic/firmware/releases/latest")

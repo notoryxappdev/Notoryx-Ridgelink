@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.ridgelink.core.map.HeardWindow
 import app.ridgelink.core.map.MapFilter
 import app.ridgelink.core.map.MapPresentation
+import app.ridgelink.core.map.MapStyleFonts
 import app.ridgelink.core.map.NetworkFilter
 import app.ridgelink.core.model.MeshNode
 import app.ridgelink.core.model.NodeKind
@@ -89,6 +90,7 @@ private const val NODE_SOURCE = "ridgelink-nodes"
 private const val WARD_SOURCE = "ridgelink-wardrive"
 private const val CLUSTER_LAYER = "ridgelink-clusters"
 private const val CLUSTER_COUNT = "ridgelink-cluster-count"
+private const val NODE_DOT = "ridgelink-node-dots"
 private const val NODE_LAYER = "ridgelink-node-icons"
 private const val LABEL_LAYER = "ridgelink-node-labels"
 private const val WARD_LAYER = "ridgelink-wardrive-dots"
@@ -149,12 +151,16 @@ fun MapScreen(
                     if (map.style?.uri != styleUrl && !usingFallback) {
                         map.setStyle(styleUrl) { style ->
                             installNodeImages(style)
-                            installLayers(style)
+                            installLayers(style, dark)
                             if (!clicksBound) {
                                 bindClicks(map, nodesRef) { node -> selected = node }
                                 clicksBound = true
                             }
                             renderNodes(style, markers, wardrivePoints, filter.showWardrive)
+                            if (!cameraReady && markers.isNotEmpty()) {
+                                fitNodesWhenReady(mapView, map, markers.map { LatLng(it.latitude, it.longitude) })
+                                cameraReady = true
+                            }
                         }
                     } else {
                         map.getStyle { style ->
@@ -173,8 +179,12 @@ fun MapScreen(
                     mapView.getMapAsync { map ->
                         map.setStyle(Style.Builder().fromJson(json)) { style ->
                             installNodeImages(style)
-                            installLayers(style)
+                            installLayers(style, dark)
                             renderNodes(style, markers, wardrivePoints, filter.showWardrive)
+                            if (!cameraReady && markers.isNotEmpty()) {
+                                fitNodesWhenReady(mapView, map, markers.map { LatLng(it.latitude, it.longitude) })
+                                cameraReady = true
+                            }
                         }
                     }
                 }
@@ -189,10 +199,10 @@ fun MapScreen(
             }
         }
 
-        LaunchedEffect(mapRef, markers.size) {
+        LaunchedEffect(mapRef, markers.size, cameraReady) {
             val map = mapRef ?: return@LaunchedEffect
             if (!cameraReady && markers.isNotEmpty()) {
-                fitNodes(map, markers.map { LatLng(it.latitude, it.longitude) })
+                fitNodesWhenReady(mapView, map, markers.map { LatLng(it.latitude, it.longitude) })
                 cameraReady = true
             }
         }
@@ -204,7 +214,7 @@ fun MapScreen(
             clicksBound = false
             map.setStyle(styleUrl) { style ->
                 installNodeImages(style)
-                installLayers(style)
+                installLayers(style, dark)
                 bindClicks(map, nodesRef) { node -> selected = node }
                 clicksBound = true
                 renderNodes(style, markers, wardrivePoints, filter.showWardrive)
@@ -234,7 +244,7 @@ fun MapScreen(
             }
             MapControl(Icons.Outlined.ZoomOutMap, "Fit all nodes") {
                 val map = mapRef ?: return@MapControl
-                fitNodes(map, markers.map { LatLng(it.latitude, it.longitude) })
+                fitNodesWhenReady(mapView, map, markers.map { LatLng(it.latitude, it.longitude) })
             }
             MapControl(Icons.Outlined.FilterAlt, "Map filters") {
                 showFilters = true
@@ -381,7 +391,8 @@ private fun SheetRow(label: String, value: String) {
 private fun formatHeard(epochMs: Long): String =
     SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(epochMs))
 
-private fun installLayers(style: Style) {
+private fun installLayers(style: Style, dark: Boolean) {
+    val textFont = MapStyleFonts.choose(style.json).toTypedArray()
     if (style.getSource(NODE_SOURCE) == null) {
         style.addSource(
             GeoJsonSource(
@@ -425,12 +436,40 @@ private fun installLayers(style: Style) {
                 ),
         )
     }
-    if (style.getLayer(CLUSTER_COUNT) == null) {
+    if (style.getLayer(NODE_DOT) == null) {
+        style.addLayer(
+            CircleLayer(NODE_DOT, NODE_SOURCE)
+                .withFilter(Expression.not(Expression.has("point_count")))
+                .withProperties(
+                    PropertyFactory.circleColor(
+                        Expression.match(
+                            Expression.get("protocol"),
+                            Expression.literal("#E0B13A"),
+                            Expression.stop("MESHCORE", "#3DDCFF"),
+                            Expression.stop("MESHTASTIC", "#E0B13A"),
+                        ),
+                    ),
+                    PropertyFactory.circleRadius(
+                        Expression.switchCase(
+                            Expression.eq(Expression.get("local"), Expression.literal(1)),
+                            Expression.literal(9),
+                            Expression.literal(6.5),
+                        ),
+                    ),
+                    PropertyFactory.circleStrokeWidth(2f),
+                    PropertyFactory.circleStrokeColor("#F4FFF9"),
+                    PropertyFactory.circleOpacity(Expression.get("opacity")),
+                    PropertyFactory.circleStrokeOpacity(Expression.get("opacity")),
+                ),
+        )
+    }
+    if (textFont.isNotEmpty() && style.getLayer(CLUSTER_COUNT) == null) {
         style.addLayer(
             SymbolLayer(CLUSTER_COUNT, NODE_SOURCE)
                 .withFilter(Expression.has("point_count"))
                 .withProperties(
                     PropertyFactory.textField(Expression.toString(Expression.get("point_count"))),
+                    PropertyFactory.textFont(textFont),
                     PropertyFactory.textSize(12f),
                     PropertyFactory.textColor("#F4FFF9"),
                     PropertyFactory.textAllowOverlap(true),
@@ -439,30 +478,34 @@ private fun installLayers(style: Style) {
         )
     }
     if (style.getLayer(NODE_LAYER) == null) {
-        style.addLayer(
-            SymbolLayer(NODE_LAYER, NODE_SOURCE)
-                .withFilter(Expression.not(Expression.has("point_count")))
-                .withProperties(
-                    PropertyFactory.iconImage(Expression.get("icon")),
-                    PropertyFactory.iconAllowOverlap(true),
-                    PropertyFactory.iconIgnorePlacement(true),
-                    PropertyFactory.iconSize(1f),
-                    PropertyFactory.iconOpacity(Expression.get("opacity")),
-                ),
-        )
+        val icons = SymbolLayer(NODE_LAYER, NODE_SOURCE)
+            .withFilter(Expression.not(Expression.has("point_count")))
+            .withProperties(
+                PropertyFactory.iconImage(Expression.get("icon")),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
+                PropertyFactory.iconSize(1f),
+                PropertyFactory.iconOpacity(Expression.get("opacity")),
+            )
+        if (textFont.isNotEmpty()) {
+            icons.withProperties(PropertyFactory.textFont(textFont))
+        }
+        style.addLayer(icons)
     }
-    if (style.getLayer(LABEL_LAYER) == null) {
+    if (textFont.isNotEmpty() && style.getLayer(LABEL_LAYER) == null) {
         style.addLayer(
             SymbolLayer(LABEL_LAYER, NODE_SOURCE)
                 .withFilter(Expression.not(Expression.has("point_count")))
                 .withProperties(
                     PropertyFactory.textField(Expression.get("name")),
+                    PropertyFactory.textFont(textFont),
                     PropertyFactory.textSize(11f),
                     PropertyFactory.textOffset(arrayOf(0f, 1.15f)),
-                    PropertyFactory.textColor("#F3F7F5"),
-                    PropertyFactory.textHaloColor("#101614"),
+                    PropertyFactory.textColor(if (dark) "#F3F7F5" else "#1A2420"),
+                    PropertyFactory.textHaloColor(if (dark) "#101614" else "#F4F1E8"),
                     PropertyFactory.textHaloWidth(1.2f),
                     PropertyFactory.textOptional(true),
+                    PropertyFactory.textAllowOverlap(false),
                 )
                 .also { it.minZoom = MapPresentation.LABEL_ZOOM.toFloat() },
         )
@@ -483,6 +526,7 @@ private fun renderNodes(
             feature.addStringProperty("icon", iconId(node))
             feature.addNumberProperty("opacity", marker.opacity.toDouble())
             feature.addNumberProperty("nodeNum", node.nodeNum.toDouble())
+            feature.addNumberProperty("local", if (node.isLocal) 1 else 0)
             feature.addStringProperty("protocol", node.protocol.name)
         }
     }
@@ -514,7 +558,8 @@ private fun bindClicks(
             map.animateCamera(CameraUpdateFactory.newLatLngZoom(latLng, next))
             return@addOnMapClickListener true
         }
-        val hit = map.queryRenderedFeatures(box, NODE_LAYER).firstOrNull() ?: return@addOnMapClickListener false
+        val hit = map.queryRenderedFeatures(box, NODE_LAYER, NODE_DOT).firstOrNull()
+            ?: return@addOnMapClickListener false
         val nodeNum = hit.getNumberProperty("nodeNum")?.toLong() ?: return@addOnMapClickListener false
         val protocol = hit.getStringProperty("protocol")
         val node = nodes.value.firstOrNull { it.nodeNum == nodeNum && it.protocol.name == protocol }
@@ -590,6 +635,23 @@ private fun markerBitmap(kind: NodeKind, protocol: RadioProtocol, local: Boolean
         canvas.drawCircle(cx, cy, size * 0.46f, ring)
     }
     return bitmap
+}
+
+private fun fitNodesWhenReady(mapView: MapView, map: MapLibreMap, points: List<LatLng>, attempt: Int = 0) {
+    if (points.isEmpty()) return
+    if (mapView.width <= 0 || mapView.height <= 0) {
+        if (attempt < 25) {
+            mapView.postDelayed({ fitNodesWhenReady(mapView, map, points, attempt + 1) }, 40)
+        }
+        return
+    }
+    try {
+        fitNodes(map, points)
+    } catch (_: RuntimeException) {
+        if (attempt < 25) {
+            mapView.postDelayed({ fitNodesWhenReady(mapView, map, points, attempt + 1) }, 40)
+        }
+    }
 }
 
 private fun fitNodes(map: MapLibreMap, points: List<LatLng>) {
